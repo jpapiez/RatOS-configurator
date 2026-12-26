@@ -56,10 +56,9 @@ class VibrationGenerator:
             t_seg = .25 / freq
             accel = self.accel_per_hz * freq
             max_v = accel * t_seg
-            toolhead.cmd_M204(self.gcode.create_gcode_command(
-                "M204", "M204", {"S": accel}))
+            toolhead.set_max_velocities(None, accel, None, None)
             L = .5 * accel * t_seg**2
-            dX, dY = axis.get_point(L)
+            dX, dY, dZ = axis.get_point(L)
             nX = X + sign * dX
             nY = Y + sign * dY
             toolhead.move([nX, nY, Z, E], max_v)
@@ -114,7 +113,7 @@ class ResonanceGenerator:
         if not isinstance(toolhead, ToolHead):
             raise gcmd.error("Toolhead is not available")
 
-        self.generator.prepare_test(gcmd)
+        self.generator.prepare_test(gcmd, is_z=False)
 
         gcmd.respond_info(
                 "Generating oscillations at (%.3f, %.3f, %.3f)" % tuple(toolhead.get_position()[:3]))
@@ -131,13 +130,21 @@ class ResonanceGenerator:
 		# Sync the toolhead position to the printer position by using the _SYNC_GCODE_POSITION command in ratos.py.
         self.gcode.run_script_from_command("_SYNC_GCODE_POSITION")
 
+    def _parse_axis(self, gcmd):
+        raw_axis = gcmd.get("AXIS").lower()
+        axis = resonance_tester._parse_axis(gcmd, raw_axis)
+        if axis.get_dir()[2]:
+            # The accelerations here are meant for the X and Y axes only
+            raise gcmd.error("Invalid format of axis '%s'" % (raw_axis,))
+        return axis
+
     def _get_max_calibration_freq(self):
         return 1.5 * self.generator.get_max_freq()
 
     cmd_OSCILLATE_help = ("Oscillate AXIS at the given FREQ for TIME amount of seconds.")
     def cmd_OSCILLATE(self, gcmd):
         # Parse parameters
-        axis = resonance_tester._parse_axis(gcmd, gcmd.get("AXIS").lower())
+        axis = self._parse_axis(gcmd)
 
         self._oscillate(
                 gcmd, [axis])
@@ -149,7 +156,7 @@ class ResonanceGenerator:
     cmd_GENERATE_RESONANCES_help = ("Generate resonances for AXIS from FREQ_START to FREQ_END hz.")
     def cmd_GENERATE_RESONANCES(self, gcmd):
         # Parse parameters
-        axis = resonance_tester._parse_axis(gcmd, gcmd.get("AXIS").lower())
+        axis = self._parse_axis(gcmd)
 
         self._generate_resonances(
                 gcmd, [axis])
