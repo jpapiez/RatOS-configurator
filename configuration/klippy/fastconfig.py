@@ -36,7 +36,8 @@ class ImmutablePrinterConfigStatusWrapper(Mapping):
 	
 	def get_status(self, eventtime=None):
 		if not self._initialized:
-			raise RuntimeError(f"{self.name}: get_status called before initialization!")
+			# Status can be requested before _handle_connect has run, e.g. by a client that subscribes during startup.
+			return {}
 		return self
 	
 	def __deepcopy__(self, memo):
