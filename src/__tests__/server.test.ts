@@ -736,6 +736,59 @@ describe('server', async () => {
 				});
 			},
 		);
+		describe('pinned generated output', async () => {
+			// Every file generated from the defaults must stay byte-identical to the reviewed snapshot.
+			// Only KLIPPER_CONFIG_PATH (embedded in [save_variables]) depends on the machine.
+			const cases = parsedPrinters
+				.filter((printer) => ['pfa-micron', 'voron-trident'].includes(printer.id))
+				.flatMap((printer) =>
+					Object.keys(printer.sizes).flatMap((size) =>
+						(printer.zDrives ?? [undefined]).map((drive) => ({ printer, size, drive })),
+					),
+				);
+			test('covers every size and z drive', () => {
+				expect(
+					cases.map(({ printer, size, drive }) => `${printer.id}-${size}-${drive?.id ?? 'default'}`).sort(),
+				).toEqual([
+					'pfa-micron-180-g2z',
+					'pfa-micron-180-nema-17',
+					'voron-trident-250-default',
+					'voron-trident-300-default',
+					'voron-trident-350-default',
+				]);
+			});
+			test.each(cases.map((c) => ({ ...c, name: `${c.printer.id} ${c.size} ${c.drive?.id ?? 'default'}` })))(
+				'$name matches the snapshot',
+				async ({ printer, size, drive }) => {
+					const serialized = { ...serializedConfigFromDefaults(printer), size: Number(size) };
+					if (drive) {
+						serialized.rails = serialized.rails.map((rail) =>
+							rail.axis.startsWith('z')
+								? {
+										...rail,
+										stepper: drive.stepper,
+										rotationDistance: drive.rotationDistance,
+										gearRatio: drive.gearRatio,
+										...(drive.microstepping ? { microstepping: drive.microstepping } : {}),
+									}
+								: rail,
+						);
+					}
+					const files = await getFilesToWrite(await deserializePrinterConfiguration(serialized));
+					expect(files.map((file) => file.fileName).sort()).toEqual([
+						'RatOS.cfg',
+						'printer.cfg',
+						'ratos-variables.cfg',
+					]);
+					for (const file of files) {
+						const content = file.content.replaceAll(process.env.KLIPPER_CONFIG_PATH!, '<KLIPPER_CONFIG_PATH>');
+						await expect(content).toMatchFileSnapshot(
+							`./__snapshots__/generated/${printer.id}-${size}-${drive?.id ?? 'default'}-${file.fileName}`,
+						);
+					}
+				},
+			);
+		});
 		describe('z drive options', async () => {
 			test('bed margins are never negative', () => {
 				// RatOS macros compute the printable area as travel minus margin; a negative margin puts it past travel.
@@ -794,7 +847,7 @@ describe('server', async () => {
 						const sections = await resolveKlipperSections(files, 'printer.cfg');
 						const zSteppers = ['stepper_z', 'stepper_z1', 'stepper_z2', 'stepper_z3'].slice(0, zDefaults.length);
 						for (const stepper of ['stepper_x', 'stepper_y', ...zSteppers]) {
-							const expected = stepper.startsWith('stepper_z') ? (drive.microstepping ?? 64) : 64;
+							const expected = stepper.startsWith('stepper_z') ? drive.microstepping ?? 64 : 64;
 							expect(sections.get(stepper)?.get('microsteps'), `${stepper} microsteps`).toEqual(String(expected));
 						}
 					});
