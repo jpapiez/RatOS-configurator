@@ -727,10 +727,16 @@ describe('server', async () => {
 						const endstop = sizeConfigContent.match(
 							new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`),
 						)?.[1];
-						expect(endstop).toBeDefined();
 						const rendered = [
 							...generated.matchAll(new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`, 'g')),
 						].map((m) => m[1]);
+						if (id === 'pfa-micron' && axis === 'x') {
+							// Upgrades must not inherit a changed X endstop from the shared include; printer.cfg owns it.
+							expect(sizeConfigContent).not.toMatch(/\[stepper_x\][^[]*?position_(max|endstop):/);
+							expect(rendered.at(-1)).toEqual('180');
+							continue;
+						}
+						expect(endstop).toBeDefined();
 						expect(rendered.at(-1)).toEqual(endstop);
 					}
 				});
