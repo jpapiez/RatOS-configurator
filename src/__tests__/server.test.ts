@@ -606,6 +606,30 @@ describe('server', async () => {
 			});
 		});
 	});
+	test.each([
+		{ id: 'pfa-micron', size: 180, sizeConfig: '180', driverCount: 7, meshMax: 170 },
+		{ id: 'voron-trident', size: 250, sizeConfig: '250', driverCount: 6, meshMax: 210 },
+		{ id: 'voron-trident', size: '300x250', sizeConfig: '300-250', driverCount: 6, meshMax: 260 },
+		{ id: 'voron-trident', size: 300, sizeConfig: '300', driverCount: 6, meshMax: 260 },
+		{ id: 'voron-trident', size: 350, sizeConfig: '350', driverCount: 6, meshMax: 310 },
+	])('generates $id $size with the correct motion config', async ({ id, size, sizeConfig, driverCount, meshMax }) => {
+		const printer = parsedPrinters.find((candidate) => candidate.id === id);
+		if (!printer) {
+			throw new Error(`Missing printer definition: ${id}`);
+		}
+		const config = await deserializePrinterConfiguration({ ...serializedConfigFromDefaults(printer), size });
+		const files = await getFilesToWrite(config);
+		const generated = files.map((file) => file.content).join('\n');
+		const sizeContent = await readFile(
+			path.join(process.env.RATOS_CONFIGURATION_PATH!, 'printers', id, `${sizeConfig}.cfg`),
+			'utf8',
+		);
+		expect(config.size).toEqual(printer.sizes?.[String(size)]);
+		expect(printer.driverCountRequired).toBe(driverCount);
+		expect(config.rails).toHaveLength(driverCount);
+		expect(generated).toContain(`[include RatOS/printers/${id}/${sizeConfig}.cfg]`);
+		expect(sizeContent).toMatch(new RegExp(`^mesh_max: ${meshMax},${meshMax}$`, 'm'));
+	});
 	describe('printer defaults', async () => {
 		const printers = await getPrinters();
 		describe.each(printers)('can generate a default config for $manufacturer $name', async (printer) => {
