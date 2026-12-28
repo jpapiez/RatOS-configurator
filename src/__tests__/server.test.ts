@@ -826,6 +826,9 @@ describe('server', async () => {
 							// The official Micron mesh and QGL points only fit the Micron-mount Klicky.
 							expect(sections.get('gcode_macro RatOS')?.get('variable_z_probe')).toEqual('"stowable"');
 							expect(offset).toEqual([0, 27.5]);
+							// Official 180 build travel (PFA printer.cfg), not an individual printer's.
+							expect([num('stepper_x', 'position_max'), num('stepper_x', 'position_endstop')]).toEqual([173, 173]);
+							expect([num('stepper_y', 'position_max'), num('stepper_y', 'position_endstop')]).toEqual([190, 190]);
 							expect(sections.get('bed_mesh')?.get('probe_count')).toEqual('5,5');
 							// Official probing speeds, not RatOS's macro travel speed.
 							expect(sections.get('bed_mesh')?.get('speed')).toEqual('120');
