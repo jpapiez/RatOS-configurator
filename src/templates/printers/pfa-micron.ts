@@ -35,12 +35,6 @@ ${helper.renderInputShaper(config.size)}
 ${helper.renderMotorSections()}
 ${helper.renderSpeedLimits()}
 
-[bed_mesh]
-speed: ${helper.getMacroTravelSpeed()}
-
-[quad_gantry_level]
-speed: ${helper.getMacroTravelSpeed()}
-
 #############################################################################################################
 ### HOMING
 #############################################################################################################

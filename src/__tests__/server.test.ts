@@ -827,6 +827,9 @@ describe('server', async () => {
 							expect(sections.get('gcode_macro RatOS')?.get('variable_z_probe')).toEqual('"stowable"');
 							expect(offset).toEqual([0, 27.5]);
 							expect(sections.get('bed_mesh')?.get('probe_count')).toEqual('5,5');
+							// Official probing speeds, not RatOS's macro travel speed.
+							expect(sections.get('bed_mesh')?.get('speed')).toEqual('120');
+							expect(sections.get('quad_gantry_level')?.get('speed')).toEqual('100');
 						}
 						const inside = (point: number[], area: { x: number[]; y: number[] }, label: string) => {
 							expect(point[0], `${label} x`).toBeGreaterThanOrEqual(area.x[0]);
