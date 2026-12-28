@@ -822,6 +822,12 @@ describe('server', async () => {
 							y: [0, travel.y[1] - printer.bedMargin.y[1]],
 						};
 						const offset = [num('probe', 'x_offset'), num('probe', 'y_offset')];
+						if (printer.id === 'pfa-micron') {
+							// The official Micron mesh and QGL points only fit the Micron-mount Klicky.
+							expect(sections.get('gcode_macro RatOS')?.get('variable_z_probe')).toEqual('"stowable"');
+							expect(offset).toEqual([0, 27.5]);
+							expect(sections.get('bed_mesh')?.get('probe_count')).toEqual('5,5');
+						}
 						const inside = (point: number[], area: { x: number[]; y: number[] }, label: string) => {
 							expect(point[0], `${label} x`).toBeGreaterThanOrEqual(area.x[0]);
 							expect(point[0], `${label} x`).toBeLessThanOrEqual(area.x[1]);
