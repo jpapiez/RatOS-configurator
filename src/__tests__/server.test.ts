@@ -788,6 +788,16 @@ describe('server', async () => {
 							);
 						}
 					});
+					test('renders microsteps from the generator, not a printer steppers.cfg', async () => {
+						const files = await getFilesToWrite(config);
+						expect(files.map((file) => file.content).join('\n')).not.toMatch(/\[include [^\]]*steppers\.cfg\]/);
+						const sections = await resolveKlipperSections(files, 'printer.cfg');
+						const zSteppers = ['stepper_z', 'stepper_z1', 'stepper_z2', 'stepper_z3'].slice(0, zDefaults.length);
+						for (const stepper of ['stepper_x', 'stepper_y', ...zSteppers]) {
+							const expected = stepper.startsWith('stepper_z') ? (drive.microstepping ?? 64) : 64;
+							expect(sections.get(stepper)?.get('microsteps'), `${stepper} microsteps`).toEqual(String(expected));
+						}
+					});
 					test.runIf(expectedDirInverted[printer.id] != null)('renders the verified motor directions', async () => {
 						const sections = await resolveKlipperSections(await getFilesToWrite(config), 'printer.cfg');
 						for (const [stepper, inverted] of Object.entries(expectedDirInverted[printer.id])) {

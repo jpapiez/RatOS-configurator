@@ -3,7 +3,7 @@
 	"name": "Micron R1",
 	"description": "180 mm CoreXY printer with a flying gantry from Printers for Ants. Z drive: the kit's Nema 17 belt drive or G2Z (Galileo 2 Z gearboxes). Defaults to the Micron-mount Klicky probe; its dock positions are hardware-specific, so check them on your printer before the first probe deploy.",
 	"manufacturer": "Printers for Ants",
-	"documentationLink": "https://os.ratrig.com/docs/printers/pfa-micron",
+	"documentationLink": "https://github.com/PrintersForAnts/Micron",
 	"image": "pfa-micron.png",
 	"template": "pfa-micron-printer.template.cfg",
 	"driverCountRequired": 7,
@@ -35,7 +35,7 @@
 			"stepper": "LDO-42STH40-1684AC",
 			"rotationDistance": 32,
 			"gearRatio": "64:16",
-			"source": "https://github.com/PrintersForAnts/Micron/blob/73c9952366f5961e6c320f7e6257c64868fcd0d2/Firmware/printer.cfg"
+			"source": "https://github.com/PrintersForAnts/Micron/blob/73c9952366f5961e6c320f7e6257c64868fcd0d2/Firmware/printer_data/config/printer.cfg"
 		},
 		{
 			"id": "g2z",

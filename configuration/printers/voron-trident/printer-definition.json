@@ -3,7 +3,7 @@
 	"name": "Trident",
 	"description": "CoreXY printer with a fixed gantry from Voron Design, which comes in 3 sizes",
 	"manufacturer": "Voron Design",
-	"documentationLink": "https://os.ratrig.com/docs/printers/v-trident",
+	"documentationLink": "https://docs.vorondesign.com/build/",
 	"image": "voron-trident.png",
 	"template": "voron-trident-printer.template.cfg",
 	"driverCountRequired": 6,
