@@ -605,6 +605,117 @@ describe('server', async () => {
 				expect(splitRes.filter((l) => l.includes('gear_ratio:')).length).toBe(5);
 			});
 		});
+		describe.each([
+			{
+				id: 'pfa-micron',
+				size: 180,
+				zAxisCount: 4,
+				rotationDistance: '32',
+				gearRatio: '64:16',
+				meshMaximum: 'mesh_max: 160,140',
+			},
+			{
+				id: 'voron-trident',
+				size: 300,
+				sizeConfig: '300',
+				zAxisCount: 3,
+				rotationDistance: '4',
+				gearRatio: undefined,
+				meshMaximum: 'mesh_max: 260,260',
+			},
+		])(
+			'can generate $id $size config',
+			async ({ id, size, sizeConfig = size, zAxisCount, rotationDistance, gearRatio, meshMaximum }) => {
+				const printer = parsedPrinters.find((candidate) => candidate.id === id);
+				if (printer == null) {
+					throw new Error(`Missing printer definition for ${id}`);
+				}
+				const serialized = {
+					...serializedConfigFromDefaults(printer),
+					size,
+				};
+				const config = await deserializePrinterConfiguration(serialized);
+				const files = await getFilesToWrite(config);
+				const generated = files.map((file) => file.content).join('\n');
+				const zRails = config.rails.filter((rail) => rail.axis.startsWith('z'));
+				const printerDirectory = id;
+				const sizeConfigContent = await readFile(
+					path.join(process.env.RATOS_CONFIGURATION_PATH!, 'printers', printerDirectory, `${sizeConfig}.cfg`),
+					'utf8',
+				);
+
+				test('uses the expected motion configuration', () => {
+					expect(config.size).toEqual(printer.sizes[size.toString()]);
+					expect(zRails).toHaveLength(zAxisCount);
+					zRails.forEach((rail) => {
+						expect(rail.rotationDistance.toString()).toEqual(rotationDistance);
+						expect(rail.gearRatio).toEqual(gearRatio);
+					});
+					expect(generated).toContain(`[include RatOS/printers/${printerDirectory}/${sizeConfig}.cfg]`);
+					expect(sizeConfigContent).toContain(meshMaximum);
+					// printer.cfg is rendered after the includes, so its limits must agree with the size config.
+					for (const axis of ['x', 'y']) {
+						const endstop = sizeConfigContent.match(new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`))?.[1];
+						expect(endstop).toBeDefined();
+						const rendered = [...generated.matchAll(new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`, 'g'))].map((m) => m[1]);
+						expect(rendered.at(-1)).toEqual(endstop);
+					}
+				});
+			},
+		);
+		describe('z drive options', async () => {
+			test('bed margins are never negative', () => {
+				// RatOS macros compute the printable area as travel minus margin; a negative margin puts it past travel.
+				for (const printer of parsedPrinters) {
+					[...printer.bedMargin.x, ...printer.bedMargin.y].forEach((margin) => expect(margin, printer.id).toBeGreaterThanOrEqual(0));
+				}
+			});
+			const withZDrives = parsedPrinters.filter((printer) => printer.zDrives != null);
+			test('micron has z drive options', () => {
+					expect(withZDrives.map((printer) => printer.id)).toContain('pfa-micron');
+			});
+			describe.each(withZDrives)('$id', async (printer) => {
+					const zDefaults = printer.defaults.rails.filter((rail) => rail.axis.startsWith('z'));
+					test('first z drive matches the default z rails', () => {
+						const [first] = printer.zDrives!;
+						zDefaults.forEach((rail) => {
+							expect(rail.stepper).toEqual(first.stepper);
+							expect(rail.rotationDistance).toEqual(first.rotationDistance);
+							expect(rail.gearRatio).toEqual(first.gearRatio);
+						});
+					});
+					describe.each(printer.zDrives!)('$id', async (drive) => {
+						const serialized = serializedConfigFromDefaults(printer);
+						serialized.rails = serialized.rails.map((rail) =>
+							rail.axis.startsWith('z')
+								? {
+										...rail,
+										stepper: drive.stepper,
+										rotationDistance: drive.rotationDistance,
+										gearRatio: drive.gearRatio,
+										...(drive.microstepping ? { microstepping: drive.microstepping } : {}),
+									}
+								: rail,
+						);
+						const config = await deserializePrinterConfiguration(serialized);
+						const generated = (await getFilesToWrite(config)).map((file) => file.content).join('\n');
+						test('writes the drive into every z stepper', () => {
+							const zRails = config.rails.filter((rail) => rail.axis.startsWith('z'));
+							expect(zRails).toHaveLength(zDefaults.length);
+							zRails.forEach((rail) => {
+								expect(rail.stepper.id).toEqual(drive.stepper);
+								expect(rail.rotationDistance).toEqual(drive.rotationDistance);
+								expect(rail.gearRatio).toEqual(drive.gearRatio);
+							});
+							if (drive.gearRatio) {
+								expect(generated.split('\n').filter((l) => l.trim() === `gear_ratio: ${drive.gearRatio}`)).toHaveLength(
+									zDefaults.length,
+								);
+							}
+						});
+					});
+			});
+		});
 	});
 	describe('printer defaults', async () => {
 		const printers = await getPrinters();

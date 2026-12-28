@@ -44,6 +44,25 @@
 			"type": "string",
 			"enum": ["hybrid-corexy", "hybrid-corexy-idex", "corexy", "cartesian"]
 		},
+		"zDrives": {
+			"description": "Z drive options for this printer. The first one matches the default Z rails. Picking another replaces the stepper, rotation distance, gear ratio and microstepping of every Z rail.",
+			"type": "array",
+			"minItems": 1,
+			"items": {
+				"type": "object",
+				"properties": {
+					"id": { "type": "string" },
+					"title": { "type": "string" },
+					"stepper": { "type": "string" },
+					"rotationDistance": { "type": "number", "exclusiveMinimum": 0 },
+					"gearRatio": { "type": "string", "pattern": "^\\d+:\\d+$" },
+					"microstepping": { "type": "number", "minimum": 16, "maximum": 256 },
+					"source": { "description": "Where the values come from", "type": "string" }
+				},
+				"required": ["id", "title", "stepper", "rotationDistance", "source"],
+				"additionalProperties": false
+			}
+		},
 		"bedMargin": {
 			"description": "Margin around the bed in mm that is reachable by the toolhead, but not printable",
 			"type": "object",
