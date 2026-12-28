@@ -1,4 +1,4 @@
-// File: /home/runner/work/RatOS-configurator/RatOS-configurator/src/app/update-logs/page.tsx
+// File: /home/jpapiez/.cache/ratos-fork-build/src/app/update-logs/page.tsx
 import * as entry from '../../../../app/update-logs/page.js'
 import type { ResolvingMetadata } from 'next/dist/lib/metadata/types/metadata-interface.js'
 

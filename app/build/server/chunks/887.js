@@ -68,7 +68,7 @@ exports.id=887,exports.ids=[887],exports.modules={3729:(e,t,r)=>{let a=r(51495),
  *
  * This source code is licensed under the ISC license.
  * See the LICENSE file in the root directory of this source tree.
- */let l=(0,a.Z)("Signal",[["path",{d:"M2 20h.01",key:"4haj6o"}],["path",{d:"M7 20v-4",key:"j294jx"}],["path",{d:"M12 20v-8",key:"i3yub9"}],["path",{d:"M17 20V8",key:"1tkaf5"}],["path",{d:"M22 4v16",key:"sih9yq"}]])},75919:(e,t,r)=>{"use strict";r.d(t,{Z:()=>l});var a=r(82697);/**
+ */let l=(0,a.Z)("Signal",[["path",{d:"M2 20h.01",key:"4haj6o"}],["path",{d:"M7 20v-4",key:"j294jx"}],["path",{d:"M12 20v-8",key:"i3yub9"}],["path",{d:"M17 20V8",key:"1tkaf5"}],["path",{d:"M22 4v16",key:"sih9yq"}]])},44858:(e,t,r)=>{"use strict";r.d(t,{Z:()=>l});var a=r(82697);/**
  * @license lucide-react v0.363.0 - ISC
  *
  * This source code is licensed under the ISC license.
