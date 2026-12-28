@@ -3,9 +3,11 @@
 pushd /home/pi/klipper || exit
 systemctl stop klipper
 make flash
+retVal=$?
 # Reset ownership
 chown pi:pi -R /home/pi/klipper
 
 systemctl start klipper
 systemctl restart klipper_mcu
 popd || exit
+exit $retVal
