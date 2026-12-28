@@ -810,13 +810,19 @@ describe('server', async () => {
 						}),
 				);
 
-			test('is selectable', () => {
+			test('is selectable', async () => {
 				expect(config.toolheads[0].toolboard?.id).toEqual(toolboard);
 				const generated = files
 					.map((file) => file.content)
 					.join('\n')
 					.split('\n');
-				expectValidConfig(config, generated, generated);
+				await expectValidConfig(config, generated, generated);
+			});
+			test('drives the fans from the official headers', () => {
+				expect(sections.get('fan')?.get('pin')).toMatch(new RegExp(`toolboard_t0:${pins.fan_part_cooling_pin}$`));
+				expect(sections.get('heater_fan toolhead_cooling_fan')?.get('pin')).toMatch(
+					new RegExp(`toolboard_t0:${pins.fan_toolhead_cooling_pin}$`),
+				);
 			});
 			test('maps the official pins', () => {
 				const aliases = sections.get('board_pins toolboard_t0')?.get('aliases');
