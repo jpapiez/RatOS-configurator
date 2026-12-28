@@ -736,6 +736,124 @@ describe('server', async () => {
 				});
 			},
 		);
+		describe.each([
+			{
+				toolboard: 'btt-ebb36-gen2-10',
+				// BIGTREETECH EBB 2b839d62, EBB_GEN2/EBB36_GEN2: sample cfg, pinout and schematic.
+				pins: {
+					x_endstop_pin: 'PA15',
+					e_step_pin: 'PB14',
+					e_dir_pin: 'PA8',
+					e_enable_pin: 'PB6',
+					e_uart_pin: 'PB3',
+					e_diag_pin: 'PD1',
+					e_heater_pin: 'PB4',
+					e_sensor_pin: 'PA3',
+					bltouch_sensor_pin: 'PB8',
+					bltouch_control_pin: 'PB5',
+					probe_pin: 'PB8',
+					fan_part_cooling_pin: 'PD3',
+					fan_toolhead_cooling_pin: 'PA5',
+					filament_sensor_runout_pin: 'PD0',
+					filament_sensor_motion_pin: 'PA7',
+				},
+			},
+			{
+				toolboard: 'btt-ebb42-gen2-10',
+				// BIGTREETECH EBB 2b839d62, EBB_GEN2/EBB42_GEN2. The hotend fan is on FAN2 (PB4) as in RatOS's wiring diagram.
+				pins: {
+					x_endstop_pin: 'PA2',
+					e_step_pin: 'PD3',
+					e_dir_pin: 'PD2',
+					e_enable_pin: 'PB6',
+					e_uart_pin: 'PB3',
+					e_diag_pin: 'PD1',
+					e_heater_pin: 'PB0',
+					e_sensor_pin: 'PA1',
+					bltouch_sensor_pin: 'PA5',
+					bltouch_control_pin: 'PA4',
+					probe_pin: 'PA5',
+					fan_part_cooling_pin: 'PB8',
+					fan_toolhead_cooling_pin: 'PB4',
+					filament_sensor_runout_pin: 'PA3',
+					filament_sensor_motion_pin: 'PA9',
+				},
+			},
+		])('can generate a config with the $toolboard toolboard', async ({ toolboard, pins }) => {
+			const fixture = JSON.parse(await readFile(path.join(__dirname, 'fixtures', 'minion-config.json'), 'utf8'));
+			const serialized = SerializedPrinterConfiguration.parse({
+				...fixture,
+				toolheads: fixture.toolheads.map((toolhead: object) => ({
+					...toolhead,
+					toolboard,
+					xEndstop: 'endstop-toolboard',
+					hotendFan: '2pin-toolboard',
+					partFan: '2pin-toolboard',
+					xAccelerometer: 'toolboard',
+					yAccelerometer: 'toolboard',
+				})),
+			});
+			const config = await deserializePrinterConfiguration(serialized);
+			const files = await getFilesToWrite(config);
+			const sections = await resolveKlipperSections(files, 'printer.cfg');
+			// Klipper's board_pins parser: split on ",", then each alias must split into exactly two parts on "=".
+			const parseAliases = (value: string) =>
+				Object.fromEntries(
+					value
+						.split(',')
+						.map((alias) => alias.trim())
+						.filter((alias) => alias !== '')
+						.map((alias) => {
+							const parts = alias.split('=').map((part) => part.trim());
+							expect(parts, `alias "${alias}" must be name=pin`).toHaveLength(2);
+							return parts;
+						}),
+				);
+
+			test('is selectable', () => {
+				expect(config.toolheads[0].toolboard?.id).toEqual(toolboard);
+				const generated = files
+					.map((file) => file.content)
+					.join('\n')
+					.split('\n');
+				expectValidConfig(config, generated, generated);
+			});
+			test('maps the official pins', () => {
+				const aliases = sections.get('board_pins toolboard_t0')?.get('aliases');
+				expect(aliases).toBeDefined();
+				// The X endstop isn't aliased; the generator writes the toolboard pin into [stepper_x] directly.
+				const { x_endstop_pin, ...aliased } = pins;
+				expect(parseAliases(aliases!)).toMatchObject(aliased);
+				expect(sections.get('stepper_x')?.get('endstop_pin')).toMatch(new RegExp(`toolboard_t0:${x_endstop_pin}$`));
+			});
+			test('uses the per-tool USB serial path', () => {
+				expect(sections.get('mcu toolboard_t0')?.get('serial')).toEqual(`/dev/RatOS/${toolboard}-t0`);
+			});
+			test('configures the LIS2DW accelerometer', () => {
+				const lis2dw = sections.get('lis2dw toolboard_t0');
+				expect(lis2dw?.get('cs_pin')).toEqual('toolboard_t0:PB1');
+				expect(lis2dw?.get('spi_software_miso_pin')).toEqual('toolboard_t0:PB2');
+				expect(lis2dw?.get('spi_software_mosi_pin')).toEqual('toolboard_t0:PB11');
+				expect(lis2dw?.get('spi_software_sclk_pin')).toEqual('toolboard_t0:PB10');
+				expect([...sections.keys()].some((name) => name.startsWith('adxl345 toolboard'))).toBeFalsy();
+			});
+			test('ships a toolboard-config.cfg that Klipper can parse', async () => {
+				const raw = (
+					await readFile(
+						path.join(process.env.RATOS_CONFIGURATION_PATH!, 'boards', toolboard, 'toolboard-config.cfg'),
+						'utf8',
+					)
+				).replace(/\r/g, '');
+				const aliases = raw
+					.match(/^aliases:\n((?:[ \t]+.*\n|\n)+)/m)?.[1]
+					.split('\n')
+					.map((line) => line.replace(/#.*$/, '').trim())
+					.join('\n');
+				expect(aliases).toBeDefined();
+				expect(parseAliases(aliases!)).toMatchObject(pins);
+				expect(raw).toContain('[lis2dw toolboard]');
+			});
+		});
 		describe('pinned generated output', async () => {
 			// Every file generated from the defaults must stay byte-identical to the reviewed snapshot.
 			// Only KLIPPER_CONFIG_PATH (embedded in [save_variables]) depends on the machine.
