@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 if [ "$EUID" -ne 0 ]
   then echo "ERROR: Please run as root"
-  exit
+  exit 1
 fi
 
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )
@@ -26,7 +26,7 @@ MCU=$1
 FLASH_PATH=${2:-$MCU}
 if [ "$MCU" == "" ]; then
 	echo "ERROR: Please specify a device to flash"
-	exit
+	exit 1
 fi
 pushd "${KLIPPER_DIR}" || exit
 service klipper stop
@@ -38,6 +38,7 @@ if [ -h "$FLASH_PATH" ]; then
     flashResult=$?
 else
   echo "$MCU does not seems to be connected, at least it was not found at $FLASH_PATH"
+  service klipper start
   exit 1;
 fi
 sleep 5
