@@ -727,16 +727,10 @@ describe('server', async () => {
 						const endstop = sizeConfigContent.match(
 							new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`),
 						)?.[1];
+						expect(endstop).toBeDefined();
 						const rendered = [
 							...generated.matchAll(new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`, 'g')),
 						].map((m) => m[1]);
-						if (id === 'pfa-micron' && axis === 'x') {
-							// Upgrades must not inherit a changed X endstop from the shared include; printer.cfg owns it.
-							expect(sizeConfigContent).not.toMatch(/\[stepper_x\][^[]*?position_(max|endstop):/);
-							expect(rendered.at(-1)).toEqual('180');
-							continue;
-						}
-						expect(endstop).toBeDefined();
 						expect(rendered.at(-1)).toEqual(endstop);
 					}
 				});
@@ -835,8 +829,8 @@ describe('server', async () => {
 							// The official profile has no performance mode, so no hidden elevated currents either.
 							expect(printer.speedLimits.performance).toBeUndefined();
 							expect(printer.defaults.rails.filter((rail) => rail.performanceMode != null)).toEqual([]);
-							// Official 180 build Y travel (PFA printer.cfg); X is 180 by user decision (PFA's 180 build says 173).
-							expect([num('stepper_x', 'position_max'), num('stepper_x', 'position_endstop')]).toEqual([180, 180]);
+							// Official 180 build travel (PFA printer.cfg), not an individual printer's.
+							expect([num('stepper_x', 'position_max'), num('stepper_x', 'position_endstop')]).toEqual([173, 173]);
 							expect([num('stepper_y', 'position_max'), num('stepper_y', 'position_endstop')]).toEqual([190, 190]);
 							expect(sections.get('bed_mesh')?.get('probe_count')).toEqual('5,5');
 							// Official probing speeds, not RatOS's macro travel speed.
