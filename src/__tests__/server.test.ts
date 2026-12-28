@@ -27,6 +27,65 @@ import { serverSchema } from '@/env/schema.mjs';
 import { existsSync } from 'fs';
 import { PrinterAxis } from '@/zods/motion';
 
+// Flattens a generated config the way Klipper loads it: includes expand in place and later options win.
+const resolveKlipperSections = async (files: { fileName: string; content: string }[], root: string) => {
+	const sections = new Map<string, Map<string, string>>();
+	const configRoot = process.env.RATOS_CONFIGURATION_PATH!;
+	const load = async (content: string, dir: string | null) => {
+		let section: Map<string, string> | null = null;
+		let lastKey: string | null = null;
+		for (const raw of content.split('\n')) {
+			const line = raw.replace(/\s[#;].*$/, '').replace(/^[#;].*$/, '');
+			const include = line.match(/^\[include\s+([^\]]+)\]\s*$/);
+			if (include) {
+				const target = include[1].trim();
+				if (target.includes('*')) continue;
+				const generated = dir == null ? files.find((file) => file.fileName === target) : undefined;
+				if (generated) {
+					await load(generated.content, null);
+				} else {
+					const file = target.startsWith('RatOS/')
+						? path.join(configRoot, target.slice('RatOS/'.length))
+						: path.join(dir ?? configRoot, target);
+					if (existsSync(file)) {
+						await load(await readFile(file, 'utf8'), path.dirname(file));
+					}
+				}
+				section = null;
+				lastKey = null;
+				continue;
+			}
+			const header = line.match(/^\[([^\]]+)\]\s*$/);
+			if (header) {
+				const name = header[1].trim();
+				section = sections.get(name) ?? new Map<string, string>();
+				sections.set(name, section);
+				lastKey = null;
+				continue;
+			}
+			if (section == null || line.trim() === '') continue;
+			if (/^\s/.test(line) && lastKey != null) {
+				section.set(lastKey, `${section.get(lastKey) ?? ''}\n${line.trim()}`);
+				continue;
+			}
+			const option = line.match(/^([A-Za-z0-9_]+)\s*[:=]\s*(.*)$/);
+			if (option) {
+				lastKey = option[1];
+				section.set(lastKey, option[2].trim());
+			}
+		}
+	};
+	const rootFile = files.find((file) => file.fileName === root);
+	if (rootFile == null) {
+		throw new Error(`Missing generated ${root}`);
+	}
+	await load(rootFile.content, null);
+	return sections;
+};
+
+// Final dir_pin inversion per stepper, for printers whose directions have been verified on hardware.
+const expectedDirInverted: Record<string, Record<string, boolean>> = {};
+
 const serializedConfigFromDefaults = (printer: PrinterDefinition): SerializedPrinterConfiguration => {
 	return SerializedPrinterConfiguration.strip().parse({
 		...printer,
@@ -655,9 +714,13 @@ describe('server', async () => {
 					expect(sizeConfigContent).toContain(meshMaximum);
 					// printer.cfg is rendered after the includes, so its limits must agree with the size config.
 					for (const axis of ['x', 'y']) {
-						const endstop = sizeConfigContent.match(new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`))?.[1];
+						const endstop = sizeConfigContent.match(
+							new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`),
+						)?.[1];
 						expect(endstop).toBeDefined();
-						const rendered = [...generated.matchAll(new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`, 'g'))].map((m) => m[1]);
+						const rendered = [
+							...generated.matchAll(new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`, 'g')),
+						].map((m) => m[1]);
 						expect(rendered.at(-1)).toEqual(endstop);
 					}
 				});
@@ -667,53 +730,127 @@ describe('server', async () => {
 			test('bed margins are never negative', () => {
 				// RatOS macros compute the printable area as travel minus margin; a negative margin puts it past travel.
 				for (const printer of parsedPrinters) {
-					[...printer.bedMargin.x, ...printer.bedMargin.y].forEach((margin) => expect(margin, printer.id).toBeGreaterThanOrEqual(0));
+					[...printer.bedMargin.x, ...printer.bedMargin.y].forEach((margin) =>
+						expect(margin, printer.id).toBeGreaterThanOrEqual(0),
+					);
 				}
 			});
 			const withZDrives = parsedPrinters.filter((printer) => printer.zDrives != null);
 			test('micron has z drive options', () => {
-					expect(withZDrives.map((printer) => printer.id)).toContain('pfa-micron');
+				expect(withZDrives.map((printer) => printer.id)).toContain('pfa-micron');
 			});
 			describe.each(withZDrives)('$id', async (printer) => {
-					const zDefaults = printer.defaults.rails.filter((rail) => rail.axis.startsWith('z'));
-					test('first z drive matches the default z rails', () => {
-						const [first] = printer.zDrives!;
-						zDefaults.forEach((rail) => {
-							expect(rail.stepper).toEqual(first.stepper);
-							expect(rail.rotationDistance).toEqual(first.rotationDistance);
-							expect(rail.gearRatio).toEqual(first.gearRatio);
-						});
+				const zDefaults = printer.defaults.rails.filter((rail) => rail.axis.startsWith('z'));
+				test('first z drive matches the default z rails', () => {
+					const [first] = printer.zDrives!;
+					zDefaults.forEach((rail) => {
+						expect(rail.stepper).toEqual(first.stepper);
+						expect(rail.rotationDistance).toEqual(first.rotationDistance);
+						expect(rail.gearRatio).toEqual(first.gearRatio);
 					});
-					describe.each(printer.zDrives!)('$id', async (drive) => {
-						const serialized = serializedConfigFromDefaults(printer);
-						serialized.rails = serialized.rails.map((rail) =>
-							rail.axis.startsWith('z')
-								? {
-										...rail,
-										stepper: drive.stepper,
-										rotationDistance: drive.rotationDistance,
-										gearRatio: drive.gearRatio,
-										...(drive.microstepping ? { microstepping: drive.microstepping } : {}),
-									}
-								: rail,
-						);
-						const config = await deserializePrinterConfiguration(serialized);
-						const generated = (await getFilesToWrite(config)).map((file) => file.content).join('\n');
-						test('writes the drive into every z stepper', () => {
-							const zRails = config.rails.filter((rail) => rail.axis.startsWith('z'));
-							expect(zRails).toHaveLength(zDefaults.length);
-							zRails.forEach((rail) => {
-								expect(rail.stepper.id).toEqual(drive.stepper);
-								expect(rail.rotationDistance).toEqual(drive.rotationDistance);
-								expect(rail.gearRatio).toEqual(drive.gearRatio);
-							});
-							if (drive.gearRatio) {
-								expect(generated.split('\n').filter((l) => l.trim() === `gear_ratio: ${drive.gearRatio}`)).toHaveLength(
-									zDefaults.length,
-								);
+				});
+				describe.each(printer.zDrives!)('$id', async (drive) => {
+					const serialized = serializedConfigFromDefaults(printer);
+					serialized.rails = serialized.rails.map((rail) =>
+						rail.axis.startsWith('z')
+							? {
+									...rail,
+									stepper: drive.stepper,
+									rotationDistance: drive.rotationDistance,
+									gearRatio: drive.gearRatio,
+									...(drive.microstepping ? { microstepping: drive.microstepping } : {}),
+								}
+							: rail,
+					);
+					const config = await deserializePrinterConfiguration(serialized);
+					const generated = (await getFilesToWrite(config)).map((file) => file.content).join('\n');
+					test('writes the drive into every z stepper', () => {
+						const zRails = config.rails.filter((rail) => rail.axis.startsWith('z'));
+						expect(zRails).toHaveLength(zDefaults.length);
+						zRails.forEach((rail) => {
+							expect(rail.stepper.id).toEqual(drive.stepper);
+							expect(rail.rotationDistance).toEqual(drive.rotationDistance);
+							expect(rail.gearRatio).toEqual(drive.gearRatio);
+						});
+						if (drive.gearRatio) {
+							expect(generated.split('\n').filter((l) => l.trim() === `gear_ratio: ${drive.gearRatio}`)).toHaveLength(
+								zDefaults.length,
+							);
+						}
+					});
+					test.runIf(expectedDirInverted[printer.id] != null)('renders the verified motor directions', async () => {
+						const sections = await resolveKlipperSections(await getFilesToWrite(config), 'printer.cfg');
+						for (const [stepper, inverted] of Object.entries(expectedDirInverted[printer.id])) {
+							const dirPin = sections.get(stepper)?.get('dir_pin');
+							expect(dirPin, `${stepper} dir_pin`).toBeDefined();
+							expect(dirPin!.startsWith('!'), `${stepper} dir_pin ${dirPin}`).toBe(inverted);
+						}
+					});
+					test('keeps every probing and dock move inside travel with the default probe', async () => {
+						const files = await getFilesToWrite(config);
+						const sections = await resolveKlipperSections(files, 'printer.cfg');
+						const num = (section: string, key: string, fallback?: number) => {
+							const value = sections.get(section)?.get(key) ?? fallback?.toString();
+							expect(value, `[${section}] ${key}`).toBeDefined();
+							return Number(value);
+						};
+						const pair = (value: string | undefined, label: string) => {
+							const parsed = (value ?? '')
+								.replace(/[[\]]/g, '')
+								.split(',')
+								.map((v) => Number(v.trim()));
+							expect(parsed, label).toHaveLength(2);
+							parsed.forEach((v) => expect(Number.isFinite(v), label).toBe(true));
+							return parsed as [number, number];
+						};
+						const travel = {
+							x: [num('stepper_x', 'position_min', 0), num('stepper_x', 'position_max')],
+							y: [num('stepper_y', 'position_min', 0), num('stepper_y', 'position_max')],
+						};
+						const printable = {
+							x: [0, travel.x[1] - printer.bedMargin.x[1]],
+							y: [0, travel.y[1] - printer.bedMargin.y[1]],
+						};
+						const offset = [num('probe', 'x_offset'), num('probe', 'y_offset')];
+						const inside = (point: number[], area: { x: number[]; y: number[] }, label: string) => {
+							expect(point[0], `${label} x`).toBeGreaterThanOrEqual(area.x[0]);
+							expect(point[0], `${label} x`).toBeLessThanOrEqual(area.x[1]);
+							expect(point[1], `${label} y`).toBeGreaterThanOrEqual(area.y[0]);
+							expect(point[1], `${label} y`).toBeLessThanOrEqual(area.y[1]);
+						};
+						// bed_mesh bounds are probe coordinates; the nozzle sits at probe minus offset.
+						const meshMin = pair(sections.get('bed_mesh')?.get('mesh_min'), 'mesh_min');
+						const meshMax = pair(sections.get('bed_mesh')?.get('mesh_max'), 'mesh_max');
+						const [countX, countY] = pair(sections.get('bed_mesh')?.get('probe_count'), 'probe_count');
+						for (let i = 0; i < countX; i++) {
+							for (let j = 0; j < countY; j++) {
+								const probe = [
+									meshMin[0] + ((meshMax[0] - meshMin[0]) * i) / (countX - 1),
+									meshMin[1] + ((meshMax[1] - meshMin[1]) * j) / (countY - 1),
+								];
+								inside(probe, printable, `mesh probe ${probe}`);
+								inside([probe[0] - offset[0], probe[1] - offset[1]], travel, `mesh nozzle ${probe}`);
 							}
+						}
+						// quad_gantry_level points are nozzle coordinates; the probe must still land on the bed.
+						const qglPoints = (sections.get('quad_gantry_level')?.get('points') ?? '')
+							.split('\n')
+							.map((line) => line.trim())
+							.filter((line) => line !== '');
+						expect(qglPoints).toHaveLength(4);
+						qglPoints.forEach((line) => {
+							const nozzle = pair(line, `qgl point ${line}`);
+							inside(nozzle, travel, `qgl nozzle ${line}`);
+							inside([nozzle[0] + offset[0], nozzle[1] + offset[1]], printable, `qgl probe ${line}`);
 						});
+						if (sections.get('gcode_macro RatOS')?.get('variable_z_probe')?.includes('stowable')) {
+							for (const stage of ['preflight', 'side', 'dock', 'exit']) {
+								const key = `variable_stowable_probe_position_${stage}`;
+								inside(pair(sections.get('gcode_macro RatOS')?.get(key), key), travel, `dock ${stage}`);
+							}
+						}
 					});
+				});
 			});
 		});
 	});
