@@ -775,7 +775,11 @@ describe('server', async () => {
 						);
 					}
 					const files = await getFilesToWrite(await deserializePrinterConfiguration(serialized));
-					expect(files.map((file) => file.fileName).sort()).toEqual(['RatOS.cfg', 'printer.cfg', 'ratos-variables.cfg']);
+					expect(files.map((file) => file.fileName).sort()).toEqual([
+						'RatOS.cfg',
+						'printer.cfg',
+						'ratos-variables.cfg',
+					]);
 					for (const file of files) {
 						const content = file.content.replaceAll(process.env.KLIPPER_CONFIG_PATH!, '<KLIPPER_CONFIG_PATH>');
 						await expect(content).toMatchFileSnapshot(
@@ -843,7 +847,7 @@ describe('server', async () => {
 						const sections = await resolveKlipperSections(files, 'printer.cfg');
 						const zSteppers = ['stepper_z', 'stepper_z1', 'stepper_z2', 'stepper_z3'].slice(0, zDefaults.length);
 						for (const stepper of ['stepper_x', 'stepper_y', ...zSteppers]) {
-							const expected = stepper.startsWith('stepper_z') ? (drive.microstepping ?? 64) : 64;
+							const expected = stepper.startsWith('stepper_z') ? drive.microstepping ?? 64 : 64;
 							expect(sections.get(stepper)?.get('microsteps'), `${stepper} microsteps`).toEqual(String(expected));
 						}
 					});
