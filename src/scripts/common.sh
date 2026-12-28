@@ -14,7 +14,9 @@ report_status()
 update_package_managers()
 {
     report_status "Updating npm and pnpm..."
-    npm update -g npm pnpm
+    npm update -g npm
+    # pnpm 11 and later refuse the "pnpm" field in package.json
+    npm install -g pnpm@9
 }
 
 install_or_update_service_file()
@@ -72,7 +74,7 @@ pnpm_install() {
 ensure_pnpm_installation() {
 	if ! which pnpm &> /dev/null; then
 		report_status "Installing pnpm"
-		npm install -g pnpm
+		npm install -g pnpm@9
 		# remove old node modules
 		rm -rf "$SRC_DIR/node_modules"
 		pnpm_install
