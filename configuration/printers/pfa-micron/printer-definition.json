@@ -1,7 +1,7 @@
 {
 	"$schema": "../printer-definition.schema.json",
 	"name": "Micron R1",
-	"description": "180 mm CoreXY printer with a flying gantry from Printers for Ants. Z drive: the kit's Nema 17 belt drive or G2Z (Galileo 2 Z gearboxes).",
+	"description": "180 mm CoreXY printer with a flying gantry from Printers for Ants. Z drive: the kit's Nema 17 belt drive or G2Z (Galileo 2 Z gearboxes). Defaults to the Micron-mount Klicky probe; its dock positions are hardware-specific, so check them on your printer before the first probe deploy.",
 	"manufacturer": "Printers for Ants",
 	"documentationLink": "https://os.ratrig.com/docs/printers/pfa-micron",
 	"image": "pfa-micron.png",
@@ -13,7 +13,7 @@
 	},
 	"sizes": {
 		"180": {
-			"x": 173,
+			"x": 180,
 			"y": 180,
 			"z": 165
 		}
@@ -26,14 +26,6 @@
 			"z_velocity": 25,
 			"travel_accel": 5000,
 			"travel_velocity": 200
-		},
-		"performance": {
-			"accel": 12000,
-			"velocity": 650,
-			"z_accel": 500,
-			"z_velocity": 60,
-			"travel_accel": 5000,
-			"travel_velocity": 600
 		}
 	},
 	"zDrives": [
@@ -64,7 +56,7 @@
 				"hotend": "dragon-high-flow",
 				"partFan": "4pin",
 				"hotendFan": "2pin",
-				"probe": "probe",
+				"probe": "micron-klicky",
 				"xEndstop": "endstop",
 				"yEndstop": "endstop"
 			}
@@ -72,7 +64,7 @@
 		"rails": [
 			{
 				"axis": "x",
-				"axisDescription": "The A motor in the CoreXY system located on the right side of the printer",
+				"axisDescription": "The B motor in the CoreXY system (stepper_x in the Printers for Ants Micron firmware)",
 				"current": 0.8,
 				"performanceMode": {
 					"current": 1.3
@@ -84,7 +76,7 @@
 			},
 			{
 				"axis": "y",
-				"axisDescription": "The B motor in the CoreXY system located on the left side of the printer",
+				"axisDescription": "The A motor in the CoreXY system (stepper_y in the Printers for Ants Micron firmware)",
 				"current": 0.8,
 				"performanceMode": {
 					"current": 1.3

@@ -84,7 +84,17 @@ const resolveKlipperSections = async (files: { fileName: string; content: string
 };
 
 // Final dir_pin inversion per stepper, for printers whose directions have been verified on hardware.
-const expectedDirInverted: Record<string, Record<string, boolean>> = {};
+const expectedDirInverted: Record<string, Record<string, boolean>> = {
+	// Printers for Ants Micron firmware 73c99523, Firmware/printer_data/config/printer.cfg.
+	'pfa-micron': {
+		stepper_x: true,
+		stepper_y: true,
+		stepper_z: true,
+		stepper_z1: false,
+		stepper_z2: true,
+		stepper_z3: false,
+	},
+};
 
 const serializedConfigFromDefaults = (printer: PrinterDefinition): SerializedPrinterConfiguration => {
 	return SerializedPrinterConfiguration.strip().parse({
