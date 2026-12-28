@@ -664,6 +664,12 @@ describe('server', async () => {
 			},
 		);
 		describe('z drive options', async () => {
+			test('bed margins are never negative', () => {
+				// RatOS macros compute the printable area as travel minus margin; a negative margin puts it past travel.
+				for (const printer of parsedPrinters) {
+					[...printer.bedMargin.x, ...printer.bedMargin.y].forEach((margin) => expect(margin, printer.id).toBeGreaterThanOrEqual(0));
+				}
+			});
 			const withZDrives = parsedPrinters.filter((printer) => printer.zDrives != null);
 			test('micron has z drive options', () => {
 					expect(withZDrives.map((printer) => printer.id)).toContain('pfa-micron');

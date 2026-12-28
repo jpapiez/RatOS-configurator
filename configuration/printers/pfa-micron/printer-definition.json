@@ -8,12 +8,12 @@
 	"template": "pfa-micron-printer.template.cfg",
 	"driverCountRequired": 7,
 	"bedMargin": {
-		"x": [0, -7],
+		"x": [0, 0],
 		"y": [0, 10]
 	},
 	"sizes": {
 		"180": {
-			"x": 180,
+			"x": 173,
 			"y": 180,
 			"z": 165
 		}
