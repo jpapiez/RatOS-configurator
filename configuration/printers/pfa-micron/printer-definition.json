@@ -1,7 +1,7 @@
 {
 	"$schema": "../printer-definition.schema.json",
 	"name": "Micron R1",
-	"description": "180 mm CoreXY printer with a flying gantry from Printers for Ants. Z drive: the kit's Nema 17 belt drive or G2Z (Galileo 2 Z gearboxes). Defaults to the Micron-mount Klicky probe; its dock positions are hardware-specific, so check them on your printer before the first probe deploy. X travel is set to 180 (PFA's 180 build uses 173). Before homing Z or deploying the probe: home X only, move slowly to X0 and check the nozzle sits at the bed's left edge without touching the frame, then confirm the dock lines up. If your printer is calibrated for 173, set both position_max and position_endstop to 173 under [stepper_x] in printer.cfg.",
+	"description": "180 mm CoreXY printer with a flying gantry from Printers for Ants. Z drive: the kit's Nema 17 belt drive or G2Z (Galileo 2 Z gearboxes). Defaults to the Micron-mount Klicky probe; its dock positions are hardware-specific, so check them on your printer before the first probe deploy. X travel is set to 180 (PFA's 180 build uses 173). If your printer is calibrated for 173, first set both position_max and position_endstop to 173 under [stepper_x] in printer.cfg. Then, before homing Z or deploying the probe: home X only, jog toward X0 in small steps and stop before anything touches, and check that X0 is the bed's left edge and the dock lines up.",
 	"manufacturer": "Printers for Ants",
 	"documentationLink": "https://os.ratrig.com/docs/printers/pfa-micron",
 	"image": "pfa-micron.png",
