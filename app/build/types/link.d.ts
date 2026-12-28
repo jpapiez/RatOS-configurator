@@ -29,26 +29,26 @@ declare namespace __next_route_internal_types__ {
     S extends `${string}${SearchOrHash}` ? never : S
 
   type StaticRoutes = 
-    | `/api/dfu-image`
     | `/api/download-firmware`
-    | `/api/mcu-image`
+    | `/api/dfu-image`
     | `/api/printer-image`
+    | `/api/mcu-image`
     | `/api/update-logs/download`
     | `/api/update-logs/generate-test-data`
     | `/`
     | `/calibration`
     | `/motion`
-    | `/analysis/macros`
     | `/analysis`
+    | `/analysis/macros`
     | `/analysis/macros/new`
-    | `/toolhead`
     | `/update-logs`
+    | `/toolhead`
     | `/wizard`
   type DynamicRoutes<T extends string = string> = 
     | `/api/trpc/${SafeSlug<T>}`
-    | `/analysis/macros/${SafeSlug<T>}/recordings/${SafeSlug<T>}`
-    | `/analysis/macros/${SafeSlug<T>}/edit`
     | `/analysis/macros/${SafeSlug<T>}/recordings`
+    | `/analysis/macros/${SafeSlug<T>}/edit`
+    | `/analysis/macros/${SafeSlug<T>}/recordings/${SafeSlug<T>}`
     | `/analysis/macros/${SafeSlug<T>}`
 
   type RouteImpl<T> = 
