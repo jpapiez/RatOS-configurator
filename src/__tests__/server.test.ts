@@ -653,6 +653,13 @@ describe('server', async () => {
 					});
 					expect(generated).toContain(`[include RatOS/printers/${printerDirectory}/${sizeConfig}.cfg]`);
 					expect(sizeConfigContent).toContain(meshMaximum);
+					// printer.cfg is rendered after the includes, so its limits must agree with the size config.
+					for (const axis of ['x', 'y']) {
+						const endstop = sizeConfigContent.match(new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`))?.[1];
+						expect(endstop).toBeDefined();
+						const rendered = [...generated.matchAll(new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`, 'g'))].map((m) => m[1]);
+						expect(rendered.at(-1)).toEqual(endstop);
+					}
 				});
 			},
 		);

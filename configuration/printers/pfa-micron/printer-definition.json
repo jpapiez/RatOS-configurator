@@ -7,6 +7,10 @@
 	"image": "pfa-micron.png",
 	"template": "pfa-micron-printer.template.cfg",
 	"driverCountRequired": 7,
+	"bedMargin": {
+		"x": [0, -7],
+		"y": [0, 10]
+	},
 	"sizes": {
 		"180": {
 			"x": 180,
