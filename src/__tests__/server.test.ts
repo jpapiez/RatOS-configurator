@@ -826,6 +826,9 @@ describe('server', async () => {
 							// The official Micron mesh and QGL points only fit the Micron-mount Klicky.
 							expect(sections.get('gcode_macro RatOS')?.get('variable_z_probe')).toEqual('"stowable"');
 							expect(offset).toEqual([0, 27.5]);
+							// The official profile has no performance mode, so no hidden elevated currents either.
+							expect(printer.speedLimits.performance).toBeUndefined();
+							expect(printer.defaults.rails.filter((rail) => rail.performanceMode != null)).toEqual([]);
 							// Official 180 build travel (PFA printer.cfg), not an individual printer's.
 							expect([num('stepper_x', 'position_max'), num('stepper_x', 'position_endstop')]).toEqual([173, 173]);
 							expect([num('stepper_y', 'position_max'), num('stepper_y', 'position_endstop')]).toEqual([190, 190]);

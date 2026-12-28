@@ -66,9 +66,6 @@
 				"axis": "x",
 				"axisDescription": "The B motor in the CoreXY system (stepper_x in the Printers for Ants Micron firmware)",
 				"current": 0.8,
-				"performanceMode": {
-					"current": 1.3
-				},
 				"homingSpeed": 60,
 				"rotationDistance": 32,
 				"driver": "BTT-TMC2209-13",
@@ -78,9 +75,6 @@
 				"axis": "y",
 				"axisDescription": "The A motor in the CoreXY system (stepper_y in the Printers for Ants Micron firmware)",
 				"current": 0.8,
-				"performanceMode": {
-					"current": 1.3
-				},
 				"homingSpeed": 60,
 				"rotationDistance": 32,
 				"driver": "BTT-TMC2209-13",
@@ -90,9 +84,6 @@
 				"axis": "z",
 				"axisDescription": "The Z motor located on the front left of the bottom of the printer",
 				"current": 0.8,
-				"performanceMode": {
-					"current": 1
-				},
 				"driver": "BTT-TMC2209-13",
 				"stepper": "LDO-42STH40-1684AC",
 				"rotationDistance": 32,
@@ -103,9 +94,6 @@
 				"axis": "z1",
 				"axisDescription": "The Z motor located on the rear left of the bottom of the printer",
 				"current": 0.8,
-				"performanceMode": {
-					"current": 1
-				},
 				"driver": "BTT-TMC2209-13",
 				"stepper": "LDO-42STH40-1684AC",
 				"rotationDistance": 32,
@@ -115,9 +103,6 @@
 				"axis": "z2",
 				"axisDescription": "The Z motor located on the rear right of the bottom of the printer",
 				"current": 0.8,
-				"performanceMode": {
-					"current": 1
-				},
 				"driver": "BTT-TMC2209-13",
 				"stepper": "LDO-42STH40-1684AC",
 				"rotationDistance": 32,
@@ -127,9 +112,6 @@
 				"axis": "z3",
 				"axisDescription": "The Z motor located on the front right of the bottom of the printer",
 				"current": 0.8,
-				"performanceMode": {
-					"current": 1
-				},
 				"driver": "BTT-TMC2209-13",
 				"stepper": "LDO-42STH40-1684AC",
 				"rotationDistance": 32,
