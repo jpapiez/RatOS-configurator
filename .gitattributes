@@ -1,0 +1,4 @@
+# Set the default behavior, in case people don't have core.autocrlf set.
+* text=auto
+# Generated-config snapshots are compared byte-for-byte.
+src/__tests__/__snapshots__/** text eol=lf
