@@ -58,6 +58,130 @@ sensor_pin: PA2
 pullup_resistor: 2200
 ```
 
+### Voron Trident with the LDO CNC AWD kit (`voron-trident-awd`)
+
+[LDO's CNC AWD kit](https://github.com/VCProjects/LDO_AWD/tree/main/Voron-Trident)
+adds a second motor to each CoreXY belt. This printer is the Trident
+(250, 300, 350) with two more motors:
+
+| Klipper section | Position | Same belt as | LDO AWD name |
+|---|---|---|---|
+| `stepper_x` | rear left | `stepper_x1` | A |
+| `stepper_x1` | front right | `stepper_x` | A1 |
+| `stepper_y` | rear right | `stepper_y1` | B |
+| `stepper_y1` | front left | `stepper_y` | B1 |
+
+VoronDesign's config calls the rear left motor B and the rear right one A;
+the kit's README and Klipper's CoreXY notes use the opposite letters. The
+table goes by position.
+
+**Experimental, hardware risk.** A front motor turning the wrong way
+fights its rear partner and can strip the belt, the pulley teeth or the
+motor. Nobody has published a Klipper config for this kit, and the front
+motors' direction depends on the wiring, so it is not guessed: both
+`RatOS.cfg` and `printer.cfg` get the placeholder
+`dir_pin: UNVERIFIED_x1_dir_pin` (and `y1`). Klipper refuses that pin name
+and will not start until you set the direction in `printer.cfg`, even when
+you convert an existing Trident and keep its old `printer.cfg`. Set it again
+after any change to the motor wiring.
+
+`RatOS.cfg` also locks homing. It sets `interlock: _AWD_HOMING_INTERLOCK`
+in `[ratos_homing]`, and RatOS's `G28` runs that check before it moves
+anything, Z hop included. The check refuses to home until a startup guard has
+unlocked it. The guard runs in Klipper after `printer.cfg` overrides are
+applied and unlocks homing only when:
+
+- each front motor's `rotation_distance`, `microsteps`,
+  `full_steps_per_rotation` and `gear_ratio` match its rear partner's, and
+- the board and step/dir pins recorded in `printer.cfg`
+  (`[gcode_macro _AWD_DIRECTIONS_VERIFIED] variable_wiring`, set during
+  commissioning) match the ones the configurator generated.
+
+A mismatch emergency-stops Klipper. With no record it only reports that
+homing is locked. Moving a motor to another driver slot changes the generated
+pins, so homing locks again until you recommission. The lock is separate from
+the homing method settings, so a `printer.cfg` that sets `homing_x` doesn't
+bypass it. Limits: commands that don't home (for example
+`SET_KINEMATIC_POSITION`, `FORCE_MOVE` or `STEPPER_BUZZ`) aren't locked, and a
+cable rewired on the same slot isn't detected.
+
+The generated `printer.cfg` has the commissioning steps: loosen the front
+pulleys, compare the first `STEPPER_BUZZ` stroke of each front motor with
+its rear partner, couple the pulleys with LDO's belt tensioning steps,
+check the front corners with the motors off, then one short move at a time
+at low current with M112 ready (on any fight, power off and restart from
+loosening the pulleys), record the verified wiring (which unlocks homing), walk
+the homing path by hand, check the endstops, and home Y, then X, then all. The steps are below.
+
+The configurator refuses an AWD config with sensorless X or Y homing (not
+verified with two motors per belt) or with front and rear motors on a belt
+that differ in motor, rotation distance, microsteps, full steps or gear
+ratio.
+
+The board needs eight drivers and `x1` and `y1` pin aliases. On the
+default Octopus they are driver 4 (`x1`, shared with the Voron 2.4's
+`z3`) and driver 3 (`y1`). The LDO Leviathan has seven drivers and can't
+run this printer. Travel is the Trident's; the front motor mounts cost
+the front corners some area (with a Stealthburner X 17.8 mm and Y 47.6
+mm, per the kit's README), so keep prints out of them.
+
+Not tested on hardware.
+
+#### Commissioning the LDO CNC AWD kit
+
+The generated `printer.cfg` has these steps too. `stepper_x1` is the front
+right motor, on the belt of the rear left `stepper_x`; `stepper_y1` is the
+front left motor, on the belt of the rear right `stepper_y`.
+
+1. Power off. Loosen the grub screws of both front drive pulleys. Each pulley
+   must spin freely on its shaft without turning the shaft, and stay in line
+   with the belt.
+2. Set a provisional `dir_pin: x1_dir_pin` in `[stepper_x1]` and
+   `dir_pin: y1_dir_pin` in `[stepper_y1]` in `printer.cfg`. Save, power on.
+3. Run `STEPPER_BUZZ STEPPER=stepper_x` and watch which way the loose front
+   right pulley turns on the first stroke. Run
+   `STEPPER_BUZZ STEPPER=stepper_x1` and watch which way the front right
+   shaft turns on the first stroke. Watch both from the same side. They must
+   match; if not, toggle the `!` on `[stepper_x1]` `dir_pin`, run
+   `FIRMWARE_RESTART` and buzz both again. Repeat with `stepper_y` (front left
+   pulley) and `stepper_y1` (front left shaft).
+4. Power off. Couple the front pulleys with LDO's belt tensioning steps
+   ([VCProjects/LDO_AWD](https://github.com/VCProjects/LDO_AWD/tree/main/Voron-Trident),
+   "Belt Tensioning").
+5. With the motors off (`M84`), push the toolhead by hand into both front
+   corners and along the front. It must not touch the front motor mounts.
+   Keep mesh, Z tilt, purge and park positions clear of those areas.
+6. Push the toolhead to the middle, clear the bed and check that
+   `QUERY_ENDSTOPS` shows all open. Then send one line at a time:
+   `SET_TMC_CURRENT STEPPER=<name> CURRENT=0.3` for each of `stepper_x`,
+   `stepper_x1`, `stepper_y` and `stepper_y1`; `DUMP_TMC` on `stepper_x1`
+   and `stepper_y1` to check it took effect;
+   `SET_KINEMATIC_POSITION X=<half X> Y=<half Y> Z=10`; `G91`; `G1 X5 F600`.
+   The toolhead must glide. Grinding, buzzing, a belt jumping teeth or a
+   stalled motor means two motors are fighting: send `M112`, power off and
+   start again at step 1. If it glides, try `G1 X-5`, `G1 Y5` and `G1 Y-5` the
+   same way, then `G90` and `FIRMWARE_RESTART`.
+7. Copy `variable_expected` from `[gcode_macro _AWD_WIRING]` in `RatOS.cfg`
+   into `variable_wiring` in `[gcode_macro _AWD_DIRECTIONS_VERIFIED]` in
+   `printer.cfg` (add the section if it isn't there, with an empty `gcode:`
+   line under the variable). Save and run `FIRMWARE_RESTART`. This unlocks
+   homing.
+8. The X and Y endstops are at the maximum (right and rear), and this printer
+   homes Y first. `G28` homes Y to the rear and moves Y back to the middle,
+   then homes X to the right along that line and back to the middle, then
+   homes Z in the middle. With the motors off, put the toolhead in the middle
+   and move it by hand the same way. Stop at the first thing it touches and
+   fix it. Press each X and Y endstop by hand and check that `QUERY_ENDSTOPS`
+   reports it triggered. While Z isn't homed, each `G28` lifts Z by the
+   `z_hop` in `[ratos_homing]` (the bed moves down; 15 mm by default, 25 mm
+   with Klicky or Euclid), and the three commands below can do that three
+   times, so check the bed can move down at least three times `z_hop` plus a
+   margin first (50 mm, or 80 mm with Klicky or Euclid). Then, with the
+   toolhead in the middle and a hand on the power switch, run `G28 Y`, then
+   `G28 X`, then a full `G28`, without `M84` in between (each axis homes and
+   returns to the middle).
+
+
 ## Contributing
 
 All non-hotfix pull requests (meaning additions, enhancements and features) should be submitted against the `development` branch.

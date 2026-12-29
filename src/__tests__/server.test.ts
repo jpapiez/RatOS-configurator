@@ -1,4 +1,5 @@
 /* eslint-disable no-console */
+import { awdCommissioningUrl } from '@/templates/printers/voron-trident-awd';
 import {
 	deserializePartialPrinterConfiguration,
 	getPrinters,
@@ -35,7 +36,11 @@ const resolveKlipperSections = async (files: { fileName: string; content: string
 		let section: Map<string, string> | null = null;
 		let lastKey: string | null = null;
 		for (const raw of content.split('\n')) {
-			const line = raw.replace(/\s[#;].*$/, '').replace(/^[#;].*$/, '');
+			// Klipper cuts every line at the first '#', even inside a value; ';' only starts a comment after whitespace.
+			const line = raw
+				.replace(/#.*$/, '')
+				.replace(/\s;.*$/, '')
+				.replace(/^;.*$/, '');
 			const include = line.match(/^\[include\s+([^\]]+)\]\s*$/);
 			if (include) {
 				const target = include[1].trim();
@@ -103,6 +108,15 @@ const expectedDirInverted: Record<string, Record<string, boolean>> = {
 		stepper_z2: false,
 		extruder: false,
 	},
+	// The Trident's rear motors; the AWD front motors have no known direction (checked separately).
+	'voron-trident-awd': {
+		stepper_x: true,
+		stepper_y: true,
+		stepper_z: false,
+		stepper_z1: false,
+		stepper_z2: false,
+		extruder: false,
+	},
 	// MotorDynamicsLab/LDOVoronTrident 1fcd7492, Firmware/printer-leviathan-rev-d.cfg.
 	'ldo-voron-trident': {
 		stepper_x: true,
@@ -120,6 +134,10 @@ const expectedPids: Record<string, [section: string, pid: [string, string, strin
 		['heater_bed', ['58.437', '2.347', '363.769']],
 	],
 	'voron-trident': [
+		['extruder', ['26.213', '1.304', '131.721']],
+		['heater_bed', ['58.437', '2.347', '363.769']],
+	],
+	'voron-trident-awd': [
 		['extruder', ['26.213', '1.304', '131.721']],
 		['heater_bed', ['58.437', '2.347', '363.769']],
 	],
@@ -897,7 +915,9 @@ describe('server', async () => {
 			// Every file generated from the defaults must stay byte-identical to the reviewed snapshot.
 			// Only KLIPPER_CONFIG_PATH (embedded in [save_variables]) depends on the machine.
 			const cases = parsedPrinters
-				.filter((printer) => ['pfa-micron', 'voron-trident', 'ldo-voron-trident'].includes(printer.id))
+				.filter((printer) =>
+					['pfa-micron', 'voron-trident', 'voron-trident-awd', 'ldo-voron-trident'].includes(printer.id),
+				)
 				.flatMap((printer) =>
 					Object.keys(printer.sizes).flatMap((size) =>
 						(printer.zDrives ?? [undefined]).map((drive) => ({ printer, size, drive })),
@@ -913,6 +933,9 @@ describe('server', async () => {
 					'voron-trident-250-default',
 					'voron-trident-300-default',
 					'voron-trident-350-default',
+					'voron-trident-awd-250-default',
+					'voron-trident-awd-300-default',
+					'voron-trident-awd-350-default',
 				]);
 			});
 			const generate = async ({ printer, size, drive }: (typeof cases)[number]) => {
@@ -974,6 +997,79 @@ describe('server', async () => {
 				expect(sections.get('heater_bed')?.get('sensor_type')).toEqual('ATC Semitec 104NT-4-R025H42G');
 				expect(sections.get('heater_bed')?.get('max_power')).toEqual('0.6');
 				expect(sections.get('extruder')?.get('sensor_type')).toEqual('ATC Semitec 104NT-4-R025H42G');
+			});
+			test.each(named.filter((c) => c.printer.id === 'voron-trident-awd'))(
+				'$name drives each belt with two motors and makes the front directions a required choice',
+				async (c) => {
+					const files = await generate(c);
+					const sections = await resolveKlipperSections(files, 'printer.cfg');
+					const trident = named.find((t) => t.printer.id === 'voron-trident' && t.size === c.size);
+					expect(trident).toBeDefined();
+					const tridentSections = await resolveKlipperSections(await generate(trident!), 'printer.cfg');
+					// btt-octopus-11 aliases: x1 on driver 4, y1 on driver 3.
+					for (const [front, rear, alias, stepPin] of [
+						['stepper_x1', 'stepper_x', 'x1', 'PF9'],
+						['stepper_y1', 'stepper_y', 'y1', 'PG4'],
+					] as const) {
+						// Klipper rejects the placeholder, so it cannot start until the direction is set on the printer.
+						expect(sections.get(front)?.get('dir_pin'), `${front} dir_pin`).toEqual(`UNVERIFIED_${alias}_dir_pin`);
+						expect(sections.get(front)?.get('step_pin'), `${front} step_pin`).toEqual(stepPin);
+						for (const key of ['rotation_distance', 'microsteps', 'full_steps_per_rotation']) {
+							expect(sections.get(front)?.get(key), `${front} ${key}`).toEqual(sections.get(rear)?.get(key));
+						}
+						expect(sections.get(`tmc2209 ${front}`)?.get('run_current'), `${front} run_current`).toEqual(
+							sections.get(`tmc2209 ${rear}`)?.get('run_current'),
+						);
+					}
+					for (const section of ['stepper_x', 'stepper_y', 'stepper_z', 'z_tilt', 'bed_mesh']) {
+						expect(Object.fromEntries(sections.get(section) ?? []), section).toEqual(
+							Object.fromEntries(tridentSections.get(section) ?? []),
+						);
+					}
+					const steps = [...sections.entries()].filter(([, v]) => v.has('step_pin')).map(([, v]) => v.get('step_pin'));
+					expect(new Set(steps).size, `step pins ${steps.join(' ')}`).toEqual(steps.length);
+					const printerCfg = files.find((file) => file.fileName === 'printer.cfg')!.content;
+					expect(printerCfg).toContain('LDO CNC AWD (EXPERIMENTAL, NOT TESTED ON HARDWARE): COMMISSIONING');
+					// A retrofit that keeps an older printer.cfg still gets the placeholder from the regenerated RatOS.cfg.
+					const ratosSections = await resolveKlipperSections(files, 'RatOS.cfg');
+					expect(ratosSections.get('stepper_x1')?.get('dir_pin')).toEqual('UNVERIFIED_x1_dir_pin');
+					expect(ratosSections.get('stepper_y1')?.get('dir_pin')).toEqual('UNVERIFIED_y1_dir_pin');
+					// Klipper's startup guard compares the pins the directions were verified on with the generated ones.
+					expect(ratosSections.get('gcode_macro _AWD_WIRING')?.get('variable_expected')).toEqual(
+						'"btt-octopus-11 x=PF13/PF12 x1=PF9/PF10 y=PG0/PG1 y1=PG4/PC1"',
+					);
+					expect(ratosSections.get('delayed_gcode _AWD_STARTUP_GUARD')?.get('gcode')).toContain(
+						'action_emergency_stop',
+					);
+					expect(sections.get('gcode_macro _AWD_DIRECTIONS_VERIFIED')?.get('variable_wiring')).toEqual('""');
+					// Every G28 runs the interlock before moving until the guard unlocks it; printer.cfg keeps it on.
+					for (const s of [ratosSections, sections]) {
+						expect(s.get('ratos_homing')?.get('interlock')).toEqual('_AWD_HOMING_INTERLOCK');
+						expect(s.get('gcode_macro _AWD_LOCK')?.get('variable_unlocked')).toEqual('False');
+					}
+					// The messages must survive Klipper's comment stripping intact.
+					for (const macro of ['gcode_macro _AWD_HOMING_INTERLOCK', 'delayed_gcode _AWD_STARTUP_GUARD']) {
+						expect(ratosSections.get(macro)?.get('gcode'), macro).toContain(`Steps: ${awdCommissioningUrl}")}`);
+					}
+				},
+			);
+			describe('AWD refuses configurations it cannot run safely', () => {
+				const awd = parsedPrinters.find((p) => p.id === 'voron-trident-awd')!;
+				const build = (edit: (s: SerializedPrinterConfiguration) => SerializedPrinterConfiguration) => async () =>
+					getFilesToWrite(await deserializePrinterConfiguration(edit(serializedConfigFromDefaults(awd))));
+				test('sensorless X homing', async () => {
+					await expect(
+						build((s) => ({ ...s, toolheads: s.toolheads.map((t) => ({ ...t, xEndstop: 'sensorless' })) }))(),
+					).rejects.toThrow(/Sensorless/);
+				});
+				test('front and rear motors with different rotation distances', async () => {
+					await expect(
+						build((s) => ({
+							...s,
+							rails: s.rails.map((r) => (r.axis === 'x1' ? { ...r, rotationDistance: 32 } : r)),
+						}))(),
+					).rejects.toThrow(/stepper_x1 and stepper_x .*rotation distance/);
+				});
 			});
 			test.each(named)('$name matches the snapshot', async (c) => {
 				const { printer, size, drive } = c;

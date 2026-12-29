@@ -50,7 +50,7 @@
 		"rails": [
 			{
 				"axis": "x",
-				"axisDescription": "The A motor in the CoreXY system located on the right side of the printer",
+				"axisDescription": "The rear left motor of the CoreXY system (stepper_x, Voron's B motor)",
 				"current": 0.8,
 				"performanceMode": {
 					"current": 1.3
@@ -62,7 +62,7 @@
 			},
 			{
 				"axis": "y",
-				"axisDescription": "The B motor in the CoreXY system located on the left side of the printer",
+				"axisDescription": "The rear right motor of the CoreXY system (stepper_y, Voron's A motor)",
 				"current": 0.8,
 				"performanceMode": {
 					"current": 1.3
