@@ -172,9 +172,12 @@ front left motor, on the belt of the rear right `stepper_y`.
    homes Z in the middle. With the motors off, put the toolhead in the middle
    and move it by hand the same way. Stop at the first thing it touches and
    fix it. Press each X and Y endstop by hand and check that `QUERY_ENDSTOPS`
-   reports it triggered. Then, with a hand on the power switch and the
-   toolhead pushed back to the middle (`M84`) before each command, run
-   `G28 Y`, then `G28 X`, then a full `G28`.
+   reports it triggered. While Z isn't homed, each `G28` lifts Z by 15 mm
+   (the bed moves down), and the three commands below can do that three
+   times, so check the bed can move down at least 50 mm first. Then, with the
+   toolhead in the middle and a hand on the power switch, run `G28 Y`, then
+   `G28 X`, then a full `G28`, without `M84` in between (each axis homes and
+   returns to the middle).
 
 
 ## Contributing
