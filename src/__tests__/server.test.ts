@@ -27,6 +27,108 @@ import { serverSchema } from '@/env/schema.mjs';
 import { existsSync } from 'fs';
 import { PrinterAxis } from '@/zods/motion';
 
+// Flattens a generated config the way Klipper loads it: includes expand in place and later options win.
+const resolveKlipperSections = async (files: { fileName: string; content: string }[], root: string) => {
+	const sections = new Map<string, Map<string, string>>();
+	const configRoot = process.env.RATOS_CONFIGURATION_PATH!;
+	const load = async (content: string, dir: string | null) => {
+		let section: Map<string, string> | null = null;
+		let lastKey: string | null = null;
+		for (const raw of content.split('\n')) {
+			const line = raw.replace(/\s[#;].*$/, '').replace(/^[#;].*$/, '');
+			const include = line.match(/^\[include\s+([^\]]+)\]\s*$/);
+			if (include) {
+				const target = include[1].trim();
+				if (target.includes('*')) continue;
+				const generated = dir == null ? files.find((file) => file.fileName === target) : undefined;
+				if (generated) {
+					await load(generated.content, null);
+				} else {
+					const file = target.startsWith('RatOS/')
+						? path.join(configRoot, target.slice('RatOS/'.length))
+						: path.join(dir ?? configRoot, target);
+					if (existsSync(file)) {
+						await load(await readFile(file, 'utf8'), path.dirname(file));
+					}
+				}
+				section = null;
+				lastKey = null;
+				continue;
+			}
+			const header = line.match(/^\[([^\]]+)\]\s*$/);
+			if (header) {
+				const name = header[1].trim();
+				section = sections.get(name) ?? new Map<string, string>();
+				sections.set(name, section);
+				lastKey = null;
+				continue;
+			}
+			if (section == null || line.trim() === '') continue;
+			if (/^\s/.test(line) && lastKey != null) {
+				section.set(lastKey, `${section.get(lastKey) ?? ''}\n${line.trim()}`);
+				continue;
+			}
+			const option = line.match(/^([A-Za-z0-9_]+)\s*[:=]\s*(.*)$/);
+			if (option) {
+				lastKey = option[1];
+				section.set(lastKey, option[2].trim());
+			}
+		}
+	};
+	const rootFile = files.find((file) => file.fileName === root);
+	if (rootFile == null) {
+		throw new Error(`Missing generated ${root}`);
+	}
+	await load(rootFile.content, null);
+	return sections;
+};
+
+// Final dir_pin inversion per stepper, for printers whose directions have been verified on hardware.
+const expectedDirInverted: Record<string, Record<string, boolean>> = {
+	// Printers for Ants Micron firmware 73c99523, Firmware/printer_data/config/printer.cfg.
+	'pfa-micron': {
+		stepper_x: true,
+		stepper_y: true,
+		stepper_z: true,
+		stepper_z1: false,
+		stepper_z2: true,
+		stepper_z3: false,
+	},
+	// VoronDesign Voron-Trident 7fcb3257, Firmware/Octopus/Trident_Octopus_Config.cfg.
+	'voron-trident': {
+		stepper_x: true,
+		stepper_y: true,
+		stepper_z: false,
+		stepper_z1: false,
+		stepper_z2: false,
+		extruder: false,
+	},
+	// MotorDynamicsLab/LDOVoronTrident 1fcd7492, Firmware/printer-leviathan-rev-d.cfg.
+	'ldo-voron-trident': {
+		stepper_x: true,
+		stepper_y: true,
+		stepper_z: false,
+		stepper_z1: false,
+		stepper_z2: false,
+	},
+};
+
+// Heater PIDs from the maker's reference config, same sources as above.
+const expectedPids: Record<string, [section: string, pid: [string, string, string]][]> = {
+	'pfa-micron': [
+		['extruder', ['21.527', '1.063', '108.982']],
+		['heater_bed', ['58.437', '2.347', '363.769']],
+	],
+	'voron-trident': [
+		['extruder', ['26.213', '1.304', '131.721']],
+		['heater_bed', ['58.437', '2.347', '363.769']],
+	],
+	'ldo-voron-trident': [
+		['extruder', ['26.213', '1.304', '131.721']],
+		['heater_bed', ['58.437', '2.347', '363.769']],
+	],
+};
+
 const serializedConfigFromDefaults = (printer: PrinterDefinition): SerializedPrinterConfiguration => {
 	return SerializedPrinterConfiguration.strip().parse({
 		...printer,
@@ -603,6 +705,430 @@ describe('server', async () => {
 				expect(config.rails.find((r) => r.axis === PrinterAxis.z3)?.gearRatio).toEqual('80:16');
 				// Expect gear_ratio to be present in splitRes
 				expect(splitRes.filter((l) => l.includes('gear_ratio:')).length).toBe(5);
+			});
+		});
+		describe.each([
+			{
+				id: 'pfa-micron',
+				size: 180,
+				zAxisCount: 4,
+				rotationDistance: '32',
+				gearRatio: '64:16',
+				meshMaximum: 'mesh_max: 160,140',
+			},
+			{
+				id: 'voron-trident',
+				size: 300,
+				sizeConfig: '300',
+				zAxisCount: 3,
+				rotationDistance: '4',
+				gearRatio: undefined,
+				meshMaximum: 'mesh_max: 260,260',
+			},
+		])(
+			'can generate $id $size config',
+			async ({ id, size, sizeConfig = size, zAxisCount, rotationDistance, gearRatio, meshMaximum }) => {
+				const printer = parsedPrinters.find((candidate) => candidate.id === id);
+				if (printer == null) {
+					throw new Error(`Missing printer definition for ${id}`);
+				}
+				const serialized = {
+					...serializedConfigFromDefaults(printer),
+					size,
+				};
+				const config = await deserializePrinterConfiguration(serialized);
+				const files = await getFilesToWrite(config);
+				const generated = files.map((file) => file.content).join('\n');
+				const zRails = config.rails.filter((rail) => rail.axis.startsWith('z'));
+				const printerDirectory = id;
+				const sizeConfigContent = await readFile(
+					path.join(process.env.RATOS_CONFIGURATION_PATH!, 'printers', printerDirectory, `${sizeConfig}.cfg`),
+					'utf8',
+				);
+
+				test('uses the expected motion configuration', () => {
+					expect(config.size).toEqual(printer.sizes[size.toString()]);
+					expect(zRails).toHaveLength(zAxisCount);
+					zRails.forEach((rail) => {
+						expect(rail.rotationDistance.toString()).toEqual(rotationDistance);
+						expect(rail.gearRatio).toEqual(gearRatio);
+					});
+					expect(generated).toContain(`[include RatOS/printers/${printerDirectory}/${sizeConfig}.cfg]`);
+					expect(sizeConfigContent).toContain(meshMaximum);
+					// printer.cfg is rendered after the includes, so its limits must agree with the size config.
+					for (const axis of ['x', 'y']) {
+						const endstop = sizeConfigContent.match(
+							new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`),
+						)?.[1];
+						expect(endstop).toBeDefined();
+						const rendered = [
+							...generated.matchAll(new RegExp(`\\[stepper_${axis}\\][^[]*?position_endstop:\\s*(\\d+)`, 'g')),
+						].map((m) => m[1]);
+						expect(rendered.at(-1)).toEqual(endstop);
+					}
+				});
+			},
+		);
+		describe.each([
+			{
+				toolboard: 'btt-ebb36-gen2-10',
+				// BIGTREETECH EBB 2b839d62, EBB_GEN2/EBB36_GEN2: sample cfg, pinout and schematic.
+				pins: {
+					x_endstop_pin: 'PA15',
+					e_step_pin: 'PB14',
+					e_dir_pin: 'PA8',
+					e_enable_pin: 'PB6',
+					e_uart_pin: 'PB3',
+					e_diag_pin: 'PD1',
+					e_heater_pin: 'PB4',
+					e_sensor_pin: 'PA3',
+					bltouch_sensor_pin: 'PB8',
+					bltouch_control_pin: 'PB5',
+					probe_pin: 'PB8',
+					fan_part_cooling_pin: 'PD3',
+					fan_toolhead_cooling_pin: 'PA5',
+					filament_sensor_runout_pin: 'PD0',
+					filament_sensor_motion_pin: 'PA7',
+				},
+			},
+			{
+				toolboard: 'btt-ebb42-gen2-10',
+				// BIGTREETECH EBB 2b839d62, EBB_GEN2/EBB42_GEN2. The hotend fan is on FAN2 (PB4) as in RatOS's wiring diagram.
+				pins: {
+					x_endstop_pin: 'PA2',
+					e_step_pin: 'PD3',
+					e_dir_pin: 'PD2',
+					e_enable_pin: 'PB6',
+					e_uart_pin: 'PB3',
+					e_diag_pin: 'PD1',
+					e_heater_pin: 'PB0',
+					e_sensor_pin: 'PA1',
+					bltouch_sensor_pin: 'PA5',
+					bltouch_control_pin: 'PA4',
+					probe_pin: 'PA5',
+					fan_part_cooling_pin: 'PB8',
+					fan_toolhead_cooling_pin: 'PB4',
+					filament_sensor_runout_pin: 'PA3',
+					filament_sensor_motion_pin: 'PA9',
+				},
+			},
+		])('can generate a config with the $toolboard toolboard', async ({ toolboard, pins }) => {
+			const fixture = JSON.parse(await readFile(path.join(__dirname, 'fixtures', 'minion-config.json'), 'utf8'));
+			const serialized = SerializedPrinterConfiguration.parse({
+				...fixture,
+				toolheads: fixture.toolheads.map((toolhead: object) => ({
+					...toolhead,
+					toolboard,
+					xEndstop: 'endstop-toolboard',
+					hotendFan: '2pin-toolboard',
+					partFan: '2pin-toolboard',
+					xAccelerometer: 'toolboard',
+					yAccelerometer: 'toolboard',
+				})),
+			});
+			const config = await deserializePrinterConfiguration(serialized);
+			const files = await getFilesToWrite(config);
+			const sections = await resolveKlipperSections(files, 'printer.cfg');
+			// Klipper's board_pins parser: split on ",", then each alias must split into exactly two parts on "=".
+			const parseAliases = (value: string) =>
+				Object.fromEntries(
+					value
+						.split(',')
+						.map((alias) => alias.trim())
+						.filter((alias) => alias !== '')
+						.map((alias) => {
+							const parts = alias.split('=').map((part) => part.trim());
+							expect(parts, `alias "${alias}" must be name=pin`).toHaveLength(2);
+							return parts;
+						}),
+				);
+
+			test('is selectable', async () => {
+				expect(config.toolheads[0].toolboard?.id).toEqual(toolboard);
+				const generated = files
+					.map((file) => file.content)
+					.join('\n')
+					.split('\n');
+				await expectValidConfig(config, generated, generated);
+			});
+			test('drives the fans from the official headers', () => {
+				expect(sections.get('fan')?.get('pin')).toMatch(new RegExp(`toolboard_t0:${pins.fan_part_cooling_pin}$`));
+				expect(sections.get('heater_fan toolhead_cooling_fan')?.get('pin')).toMatch(
+					new RegExp(`toolboard_t0:${pins.fan_toolhead_cooling_pin}$`),
+				);
+			});
+			test('maps the official pins', () => {
+				const aliases = sections.get('board_pins toolboard_t0')?.get('aliases');
+				expect(aliases).toBeDefined();
+				// The X endstop isn't aliased; the generator writes the toolboard pin into [stepper_x] directly.
+				const { x_endstop_pin, ...aliased } = pins;
+				expect(parseAliases(aliases!)).toMatchObject(aliased);
+				expect(sections.get('stepper_x')?.get('endstop_pin')).toMatch(new RegExp(`toolboard_t0:${x_endstop_pin}$`));
+			});
+			test('uses the per-tool USB serial path', () => {
+				expect(sections.get('mcu toolboard_t0')?.get('serial')).toEqual(`/dev/RatOS/${toolboard}-t0`);
+			});
+			test('configures the LIS2DW accelerometer', () => {
+				const lis2dw = sections.get('lis2dw toolboard_t0');
+				expect(lis2dw?.get('cs_pin')).toEqual('toolboard_t0:PB1');
+				expect(lis2dw?.get('spi_software_miso_pin')).toEqual('toolboard_t0:PB2');
+				expect(lis2dw?.get('spi_software_mosi_pin')).toEqual('toolboard_t0:PB11');
+				expect(lis2dw?.get('spi_software_sclk_pin')).toEqual('toolboard_t0:PB10');
+				expect([...sections.keys()].some((name) => name.startsWith('adxl345 toolboard'))).toBeFalsy();
+			});
+			test('ships a toolboard-config.cfg that Klipper can parse', async () => {
+				const raw = (
+					await readFile(
+						path.join(process.env.RATOS_CONFIGURATION_PATH!, 'boards', toolboard, 'toolboard-config.cfg'),
+						'utf8',
+					)
+				).replace(/\r/g, '');
+				const aliases = raw
+					.match(/^aliases:\n((?:[ \t]+.*\n|\n)+)/m)?.[1]
+					.split('\n')
+					.map((line) => line.replace(/#.*$/, '').trim())
+					.join('\n');
+				expect(aliases).toBeDefined();
+				expect(parseAliases(aliases!)).toMatchObject(pins);
+				expect(raw).toContain('[lis2dw toolboard]');
+			});
+		});
+		describe('pinned generated output', async () => {
+			// Every file generated from the defaults must stay byte-identical to the reviewed snapshot.
+			// Only KLIPPER_CONFIG_PATH (embedded in [save_variables]) depends on the machine.
+			const cases = parsedPrinters
+				.filter((printer) => ['pfa-micron', 'voron-trident', 'ldo-voron-trident'].includes(printer.id))
+				.flatMap((printer) =>
+					Object.keys(printer.sizes).flatMap((size) =>
+						(printer.zDrives ?? [undefined]).map((drive) => ({ printer, size, drive })),
+					),
+				);
+			test('covers every size and z drive', () => {
+				expect(
+					cases.map(({ printer, size, drive }) => `${printer.id}-${size}-${drive?.id ?? 'default'}`).sort(),
+				).toEqual([
+					'ldo-voron-trident-300-default',
+					'pfa-micron-180-g2z',
+					'pfa-micron-180-nema-17',
+					'voron-trident-250-default',
+					'voron-trident-300-default',
+					'voron-trident-350-default',
+				]);
+			});
+			const generate = async ({ printer, size, drive }: (typeof cases)[number]) => {
+				const serialized = { ...serializedConfigFromDefaults(printer), size: Number(size) };
+				if (drive) {
+					serialized.rails = serialized.rails.map((rail) =>
+						rail.axis.startsWith('z')
+							? {
+									...rail,
+									stepper: drive.stepper,
+									rotationDistance: drive.rotationDistance,
+									gearRatio: drive.gearRatio,
+									...(drive.microstepping ? { microstepping: drive.microstepping } : {}),
+								}
+							: rail,
+					);
+				}
+				return getFilesToWrite(await deserializePrinterConfiguration(serialized));
+			};
+			const named = cases.map((c) => ({ ...c, name: `${c.printer.id} ${c.size} ${c.drive?.id ?? 'default'}` }));
+			test.each(named)("$name renders the maker's motor directions and heater PIDs", async (c) => {
+				const sections = await resolveKlipperSections(await generate(c), 'printer.cfg');
+				const zSteppers = ['stepper_z', 'stepper_z1', 'stepper_z2', 'stepper_z3'].filter((s) => sections.has(s));
+				const directions = expectedDirInverted[c.printer.id];
+				expect(
+					Object.keys(directions)
+						.filter((s) => s.startsWith('stepper_z'))
+						.sort(),
+				).toEqual(zSteppers.sort());
+				for (const [stepper, inverted] of Object.entries(directions)) {
+					const dirPin = sections.get(stepper)?.get('dir_pin');
+					expect(dirPin, `${stepper} dir_pin`).toBeDefined();
+					expect(dirPin!.startsWith('!'), `${stepper} dir_pin ${dirPin}`).toBe(inverted);
+				}
+				for (const [heater, [kp, ki, kd]] of expectedPids[c.printer.id]) {
+					const section = sections.get(heater);
+					expect(section?.get('control'), `[${heater}] control`).toEqual('pid');
+					expect([section?.get('pid_kp'), section?.get('pid_ki'), section?.get('pid_kd')], `[${heater}] PID`).toEqual([
+						kp,
+						ki,
+						kd,
+					]);
+				}
+			});
+			test("the LDO Trident kit uses LDO's Z travel, Z tilt positions and thermistors", async () => {
+				const ldo = named.find((c) => c.printer.id === 'ldo-voron-trident');
+				expect(ldo).toBeDefined();
+				const sections = await resolveKlipperSections(await generate(ldo!), 'printer.cfg');
+				expect(sections.get('stepper_z')?.get('position_max')).toEqual('280');
+				const pairs = (key: string) =>
+					sections
+						.get('z_tilt')
+						?.get(key)
+						?.split('\n')
+						.map((l) => l.trim())
+						.filter(Boolean);
+				expect(pairs('z_positions')).toEqual(['-50, 18', '150, 348', '350, 18']);
+				expect(pairs('points')).toEqual(['30, 5', '150, 245', '270, 5']);
+				expect(sections.get('heater_bed')?.get('sensor_type')).toEqual('ATC Semitec 104NT-4-R025H42G');
+				expect(sections.get('heater_bed')?.get('max_power')).toEqual('0.6');
+				expect(sections.get('extruder')?.get('sensor_type')).toEqual('ATC Semitec 104NT-4-R025H42G');
+			});
+			test.each(named)('$name matches the snapshot', async (c) => {
+				const { printer, size, drive } = c;
+				const files = await generate(c);
+				expect(files.map((file) => file.fileName).sort()).toEqual(['RatOS.cfg', 'printer.cfg', 'ratos-variables.cfg']);
+				for (const file of files) {
+					const content = file.content.replaceAll(process.env.KLIPPER_CONFIG_PATH!, '<KLIPPER_CONFIG_PATH>');
+					await expect(content).toMatchFileSnapshot(
+						`./__snapshots__/generated/${printer.id}-${size}-${drive?.id ?? 'default'}-${file.fileName}`,
+					);
+				}
+			});
+		});
+		describe('z drive options', async () => {
+			test('bed margins are never negative', () => {
+				// RatOS macros compute the printable area as travel minus margin; a negative margin puts it past travel.
+				for (const printer of parsedPrinters) {
+					[...printer.bedMargin.x, ...printer.bedMargin.y].forEach((margin) =>
+						expect(margin, printer.id).toBeGreaterThanOrEqual(0),
+					);
+				}
+			});
+			const withZDrives = parsedPrinters.filter((printer) => printer.zDrives != null);
+			test('micron has z drive options', () => {
+				expect(withZDrives.map((printer) => printer.id)).toContain('pfa-micron');
+			});
+			describe.each(withZDrives)('$id', async (printer) => {
+				const zDefaults = printer.defaults.rails.filter((rail) => rail.axis.startsWith('z'));
+				test('first z drive matches the default z rails', () => {
+					const [first] = printer.zDrives!;
+					zDefaults.forEach((rail) => {
+						expect(rail.stepper).toEqual(first.stepper);
+						expect(rail.rotationDistance).toEqual(first.rotationDistance);
+						expect(rail.gearRatio).toEqual(first.gearRatio);
+					});
+				});
+				describe.each(printer.zDrives!)('$id', async (drive) => {
+					const serialized = serializedConfigFromDefaults(printer);
+					serialized.rails = serialized.rails.map((rail) =>
+						rail.axis.startsWith('z')
+							? {
+									...rail,
+									stepper: drive.stepper,
+									rotationDistance: drive.rotationDistance,
+									gearRatio: drive.gearRatio,
+									...(drive.microstepping ? { microstepping: drive.microstepping } : {}),
+								}
+							: rail,
+					);
+					const config = await deserializePrinterConfiguration(serialized);
+					const generated = (await getFilesToWrite(config)).map((file) => file.content).join('\n');
+					test('writes the drive into every z stepper', () => {
+						const zRails = config.rails.filter((rail) => rail.axis.startsWith('z'));
+						expect(zRails).toHaveLength(zDefaults.length);
+						zRails.forEach((rail) => {
+							expect(rail.stepper.id).toEqual(drive.stepper);
+							expect(rail.rotationDistance).toEqual(drive.rotationDistance);
+							expect(rail.gearRatio).toEqual(drive.gearRatio);
+						});
+						if (drive.gearRatio) {
+							expect(generated.split('\n').filter((l) => l.trim() === `gear_ratio: ${drive.gearRatio}`)).toHaveLength(
+								zDefaults.length,
+							);
+						}
+					});
+					test('renders microsteps from the generator, not a printer steppers.cfg', async () => {
+						const files = await getFilesToWrite(config);
+						expect(files.map((file) => file.content).join('\n')).not.toMatch(/\[include [^\]]*steppers\.cfg\]/);
+						const sections = await resolveKlipperSections(files, 'printer.cfg');
+						const zSteppers = ['stepper_z', 'stepper_z1', 'stepper_z2', 'stepper_z3'].slice(0, zDefaults.length);
+						for (const stepper of ['stepper_x', 'stepper_y', ...zSteppers]) {
+							const expected = stepper.startsWith('stepper_z') ? drive.microstepping ?? 64 : 64;
+							expect(sections.get(stepper)?.get('microsteps'), `${stepper} microsteps`).toEqual(String(expected));
+						}
+					});
+					test('keeps every probing and dock move inside travel with the default probe', async () => {
+						const files = await getFilesToWrite(config);
+						const sections = await resolveKlipperSections(files, 'printer.cfg');
+						const num = (section: string, key: string, fallback?: number) => {
+							const value = sections.get(section)?.get(key) ?? fallback?.toString();
+							expect(value, `[${section}] ${key}`).toBeDefined();
+							return Number(value);
+						};
+						const pair = (value: string | undefined, label: string) => {
+							const parsed = (value ?? '')
+								.replace(/[[\]]/g, '')
+								.split(',')
+								.map((v) => Number(v.trim()));
+							expect(parsed, label).toHaveLength(2);
+							parsed.forEach((v) => expect(Number.isFinite(v), label).toBe(true));
+							return parsed as [number, number];
+						};
+						const travel = {
+							x: [num('stepper_x', 'position_min', 0), num('stepper_x', 'position_max')],
+							y: [num('stepper_y', 'position_min', 0), num('stepper_y', 'position_max')],
+						};
+						const printable = {
+							x: [0, travel.x[1] - printer.bedMargin.x[1]],
+							y: [0, travel.y[1] - printer.bedMargin.y[1]],
+						};
+						const offset = [num('probe', 'x_offset'), num('probe', 'y_offset')];
+						if (printer.id === 'pfa-micron') {
+							// The official Micron mesh and QGL points only fit the Micron-mount Klicky.
+							expect(sections.get('gcode_macro RatOS')?.get('variable_z_probe')).toEqual('"stowable"');
+							expect(offset).toEqual([0, 27.5]);
+							// The official profile has no performance mode, so no hidden elevated currents either.
+							expect(printer.speedLimits.performance).toBeUndefined();
+							expect(printer.defaults.rails.filter((rail) => rail.performanceMode != null)).toEqual([]);
+							// Official 180 build travel (PFA printer.cfg), not an individual printer's.
+							expect([num('stepper_x', 'position_max'), num('stepper_x', 'position_endstop')]).toEqual([173, 173]);
+							expect([num('stepper_y', 'position_max'), num('stepper_y', 'position_endstop')]).toEqual([190, 190]);
+							expect(sections.get('bed_mesh')?.get('probe_count')).toEqual('5,5');
+							// Official probing speeds, not RatOS's macro travel speed.
+							expect(sections.get('bed_mesh')?.get('speed')).toEqual('120');
+							expect(sections.get('quad_gantry_level')?.get('speed')).toEqual('100');
+						}
+						const inside = (point: number[], area: { x: number[]; y: number[] }, label: string) => {
+							expect(point[0], `${label} x`).toBeGreaterThanOrEqual(area.x[0]);
+							expect(point[0], `${label} x`).toBeLessThanOrEqual(area.x[1]);
+							expect(point[1], `${label} y`).toBeGreaterThanOrEqual(area.y[0]);
+							expect(point[1], `${label} y`).toBeLessThanOrEqual(area.y[1]);
+						};
+						// bed_mesh bounds are probe coordinates; the nozzle sits at probe minus offset.
+						const meshMin = pair(sections.get('bed_mesh')?.get('mesh_min'), 'mesh_min');
+						const meshMax = pair(sections.get('bed_mesh')?.get('mesh_max'), 'mesh_max');
+						const [countX, countY] = pair(sections.get('bed_mesh')?.get('probe_count'), 'probe_count');
+						for (let i = 0; i < countX; i++) {
+							for (let j = 0; j < countY; j++) {
+								const probe = [
+									meshMin[0] + ((meshMax[0] - meshMin[0]) * i) / (countX - 1),
+									meshMin[1] + ((meshMax[1] - meshMin[1]) * j) / (countY - 1),
+								];
+								inside(probe, printable, `mesh probe ${probe}`);
+								inside([probe[0] - offset[0], probe[1] - offset[1]], travel, `mesh nozzle ${probe}`);
+							}
+						}
+						// quad_gantry_level points are nozzle coordinates; the probe must still land on the bed.
+						const qglPoints = (sections.get('quad_gantry_level')?.get('points') ?? '')
+							.split('\n')
+							.map((line) => line.trim())
+							.filter((line) => line !== '');
+						expect(qglPoints).toHaveLength(4);
+						qglPoints.forEach((line) => {
+							const nozzle = pair(line, `qgl point ${line}`);
+							inside(nozzle, travel, `qgl nozzle ${line}`);
+							inside([nozzle[0] + offset[0], nozzle[1] + offset[1]], printable, `qgl probe ${line}`);
+						});
+						if (sections.get('gcode_macro RatOS')?.get('variable_z_probe')?.includes('stowable')) {
+							for (const stage of ['preflight', 'side', 'dock', 'exit']) {
+								const key = `variable_stowable_probe_position_${stage}`;
+								inside(pair(sections.get('gcode_macro RatOS')?.get(key), key), travel, `dock ${stage}`);
+							}
+						}
+					});
+				});
 			});
 		});
 	});

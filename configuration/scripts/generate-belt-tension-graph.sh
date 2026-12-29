@@ -20,5 +20,5 @@ NEWUPPER=$(find /tmp -name "raw_data_axis*_belt-tension-upper.csv" -printf '%T@ 
 NEWLOWER=$(find /tmp -name "raw_data_axis*_belt-tension-lower.csv" -printf '%T@ %p\n' 2> /dev/null | sort -n | tail -1 | cut -f2- -d" ")
 
 "${KLIPPER_DIR}"/scripts/graph_accelerometer.py \
-    -c "$NEWLOWER" "$NEWUPPER" \
+    "$NEWLOWER" "$NEWUPPER" \
     -o "${outdir}/belt-tension-resonances-$( date +'%Y-%m-%d-%H%M%S' ).png"

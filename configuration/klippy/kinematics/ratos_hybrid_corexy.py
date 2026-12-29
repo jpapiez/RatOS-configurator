@@ -9,6 +9,34 @@ import logging
 import stepper
 from . import idex_modes
 
+# Klipper's carriage modes with the command rules that RatOS macros rely on:
+# carriage 1 is the only one that can copy or mirror, and doing so makes
+# carriage 0 the primary one, whichever was active before.
+class RatOSDualCarriages(idex_modes.DualCarriages):
+    VALID_MODES = [idex_modes.PRIMARY, idex_modes.COPY, idex_modes.MIRROR]
+    def cmd_SET_DUAL_CARRIAGE(self, gcmd):
+        dc_rail = self.dc_rails.get(gcmd.get('CARRIAGE'))
+        if dc_rail is None:
+            index = gcmd.get_int('CARRIAGE', minval=0, maxval=1)
+            dc_rail = (self.primary_rails + self.dual_rails)[index]
+        mode = gcmd.get('MODE', idex_modes.PRIMARY).upper()
+        if mode not in self.VALID_MODES:
+            raise gcmd.error("Invalid mode=%s specified" % (mode,))
+        if mode in [idex_modes.COPY, idex_modes.MIRROR]:
+            primary = self.primary_rails[0]
+            if dc_rail is primary:
+                raise gcmd.error(
+                        "Mode=%s is not supported for carriage=0" % (mode,))
+            curtime = self.printer.get_reactor().monotonic()
+            kin = self.printer.lookup_object('toolhead').get_kinematics()
+            axis = 'xyz'[dc_rail.axis]
+            if axis not in kin.get_status(curtime)['homed_axes']:
+                raise gcmd.error(
+                        "Axis %s must be homed prior to enabling mode=%s" %
+                        (axis, mode))
+            self.toggle_active_dc_rail(primary)
+        self.activate_dc_mode(dc_rail, mode)
+
 # The hybrid-corexy kinematic is also known as Markforged kinematics
 class RatOSHybridCoreXYKinematics:
     def __init__(self, toolhead, config):
@@ -37,8 +65,8 @@ class RatOSHybridCoreXYKinematics:
         self.rails[1].setup_itersolve('cartesian_stepper_alloc', b'y')
         self.rails[2].setup_itersolve('cartesian_stepper_alloc', b'z')
         ranges = [r.get_range() for r in self.rails]
-        self.axes_min = toolhead.Coord(*[r[0] for r in ranges], e=0.)
-        self.axes_max = toolhead.Coord(*[r[1] for r in ranges], e=0.)
+        self.axes_min = toolhead.Coord([r[0] for r in ranges])
+        self.axes_max = toolhead.Coord([r[1] for r in ranges])
         self.dc_module = None
         if config.has_section('dual_carriage'):
             dc_config = config.getsection('dual_carriage')
@@ -60,17 +88,12 @@ class RatOSHybridCoreXYKinematics:
                     self.rails[3].steppers[1].setup_itersolve('corexy_stepper_alloc', b'+')
                 if len(self.rails[3].steppers)>2:
                     raise self.error("Unexpected stepper configuration")
-            dc_rail_0 = idex_modes.DualCarriagesRail(
-                    self.rails[0], axis=0, active=True)
-            dc_rail_1 = idex_modes.DualCarriagesRail(
-                    self.rails[3], axis=0, active=False)
-            self.dc_module = idex_modes.DualCarriages(
-                    dc_config, dc_rail_0, dc_rail_1, axis=0)
+            self.dc_module = RatOSDualCarriages(
+                    self.printer, [self.rails[0]], [self.rails[3]], axes=[0],
+                    safe_dist=[dc_config.getfloat(
+                        'safe_distance', None, minval=0.)])
         for s in self.get_steppers():
             s.set_trapq(toolhead.get_trapq())
-            toolhead.register_step_generator(s.generate_steps)
-        self.printer.register_event_handler("stepper_enable:motor_off",
-                                                    self._motor_off)
         # Setup boundary checks
         max_velocity, max_accel = toolhead.get_max_velocity()
         self.max_z_velocity = config.getfloat(
@@ -102,15 +125,16 @@ class RatOSHybridCoreXYKinematics:
     def set_position(self, newpos, homing_axes):
         for i, rail in enumerate(self.rails):
             rail.set_position(newpos)
-            for axis in homing_axes:
-                if self.dc_module and axis == self.dc_module.axis:
-                    rail = self.dc_module.get_primary_rail().get_rail()
+            for axis in ["xyz".index(name) for name in homing_axes]:
+                if self.dc_module and axis == 0:
+                    rail = self.dc_module.get_primary_rail(axis)
                 else:
                     rail = self.rails[axis]
                 self.limits[axis] = rail.get_range()
-    def note_z_not_homed(self):
-        # Helper for Safe Z Home
-        self.limits[2] = (1.0, -1.0)
+    def clear_homing_state(self, clear_axes):
+        for axis, axis_name in enumerate("xyz"):
+            if axis_name in clear_axes:
+                self.limits[axis] = (1.0, -1.0)
     def home_axis(self, homing_state, axis, rail):
         position_min, position_max = rail.get_range()
         hi = rail.get_homing_info()
@@ -126,11 +150,9 @@ class RatOSHybridCoreXYKinematics:
     def home(self, homing_state):
         for axis in homing_state.get_axes():
             if self.dc_module is not None and axis == 0:
-                self.dc_module.home(homing_state)
+                self.dc_module.home(homing_state, axis)
             else:
                 self.home_axis(homing_state, axis, self.rails[axis])
-    def _motor_off(self, print_time):
-        self.limits = [(1.0, -1.0)] * 3
     def _check_endstops(self, move):
         end_pos = move.end_pos
         for i in (0, 1, 2):

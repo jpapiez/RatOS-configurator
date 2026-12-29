@@ -1631,11 +1631,13 @@ class CotemporalProbingHelper:
 
 		return contact_z, proximity_z
 
-	def _call_probe_finalize(self, offsets, positions):
+	def _call_probe_finalize(self, results):
 		if self._probe_finalize is None:
 			raise RatOSBeaconMeshError("_probe_finalize callback is not set")
 
-		return self._probe_finalize(offsets, positions)
+		# The callbacks expect nozzle positions, without the probe offsets applied
+		positions = [[r.test_x, r.test_y, r.test_z] for r in results]
+		return self._probe_finalize(None, positions)
 
 	def _get_probe_command(self, gcmd, kind: ProbeCommandKind):
 		#PROBE PROBE_METHOD=contact PROBE_SPEED=3 LIFT_SPEED=15 SAMPLES=5 SAMPLE_RETRACT_DIST=3 SAMPLES_TOLERANCE=0.005 SAMPLES_TOLERANCE_RETRIES=10 SAMPLES_RESULT=median

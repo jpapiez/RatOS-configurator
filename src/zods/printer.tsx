@@ -64,6 +64,28 @@ export const PrinterDefinition = z
 		kinematics: z
 			.union([z.literal('cartesian'), z.literal('corexy'), z.literal('hybrid-corexy'), z.literal('hybrid-corexy-idex')])
 			.optional(),
+		zDrives: z
+			.array(
+				z
+					.object({
+						id: z.string(),
+						title: z.string(),
+						stepper: z.string(),
+						rotationDistance: z.number().positive(),
+						gearRatio: z
+							.string()
+							.regex(/^\d+:\d+$/)
+							.optional(),
+						microstepping: z.number().min(16).max(256).optional(),
+						source: z.string(),
+					})
+					.strict(),
+			)
+			.min(1)
+			.optional()
+			.describe(
+				'Z drive options. The first matches the default Z rails; another replaces the stepper, rotation distance, gear ratio and microstepping of every Z rail.',
+			),
 		bedMargin: z
 			.object({
 				x: z.tuple([z.number().default(0), z.number().default(0)]),

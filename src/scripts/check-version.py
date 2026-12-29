@@ -15,7 +15,6 @@ import traceback
 import reactor
 import serialhdl
 import clocksync
-import mcu
 
 ###########################################################
 #
@@ -46,10 +45,6 @@ def translate_serial_to_tty(device):
 # MCU Command Constants
 RESET_CMD = "reset"
 GET_CFG_CMD = "get_config"
-GET_CFG_RESPONSES = ( # Supported responses (sorted by newer revisions first).
-    "config is_config=%c crc=%u is_shutdown=%c move_count=%hu", # d4aee4f
-    "config is_config=%c crc=%u move_count=%hu is_shutdown=%c"  # Original
-)
 
 class VersionCheckError(Exception):
     pass
@@ -127,18 +122,7 @@ class MCUConnection:
         self.connected = False
 
     def get_mcu_config(self):
-        # Iterate through backwards compatible response strings
-        for response in GET_CFG_RESPONSES:
-            try:
-                get_cfg_cmd = mcu.CommandQueryWrapper(
-                    self._serial, GET_CFG_CMD, response)
-                break
-            except Exception as err:
-                # Raise an exception if we hit the end of the list.
-                if response == GET_CFG_RESPONSES[-1]:
-                    raise err
-                output("Trying fallback...")
-        return get_cfg_cmd.send()
+        return self._serial.send_with_response(GET_CFG_CMD, "config")
 
     def check_need_restart(self):
         output("Checking Current MCU Configuration...")

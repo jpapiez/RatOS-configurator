@@ -65,52 +65,67 @@ export function getMzvShaper(shaperFreq: number, dampingRatio: number): Shaper {
 export function getEiShaper(shaperFreq: number, dampingRatio: number): Shaper {
 	const vTol = 1 / shaperDefaults.SHAPER_VIBRATION_REDUCTION; // vibration tolerance
 	const df = Math.sqrt(1 - dampingRatio ** 2);
-	const K = Math.exp((-dampingRatio * Math.PI) / df);
 	const tD = 1 / (shaperFreq * df);
+	const dr = dampingRatio;
 
-	const a1 = 0.25 * (1 + vTol);
-	const a2 = 0.5 * (1 - vTol) * K;
-	const a3 = a1 * K * K;
+	const a1 = 0.24968 + 0.24961 * vTol + (0.80008 + 1.23328 * vTol + (0.49599 + 3.17316 * vTol) * dr) * dr;
+	const a3 = 0.25149 + 0.21474 * vTol + (-0.83249 + 1.41498 * vTol + (0.85181 - 4.90094 * vTol) * dr) * dr;
+	const a2 = 1 - a1 - a3;
+
+	const t2 =
+		0.4999 +
+		((0.46159 + 8.57843 * vTol) * vTol +
+			((4.26169 - 108.644 * vTol) * vTol + (1.75601 + 336.989 * vTol) * vTol * dr) * dr) *
+			dr;
 
 	const A = [a1, a2, a3];
-	const T = [0, 0.5 * tD, tD];
+	const T = [0, t2 * tD, tD];
+	return [A, T];
+}
+
+/**
+ * Each row holds the coefficients of a polynomial in the damping ratio,
+ * lowest power first: one row per pulse.
+ */
+function getShaperFromExpansionCoeffs(shaperFreq: number, dampingRatio: number, t: number[][], a: number[][]): Shaper {
+	const evaluate = (coeffs: number[]) => coeffs.reduceRight((sum, coeff) => sum * dampingRatio + coeff, 0);
+	const A = a.map(evaluate);
+	const T = t.map((coeffs) => evaluate(coeffs) / shaperFreq);
 	return [A, T];
 }
 
 export function get2HumpEiShaper(shaperFreq: number, dampingRatio: number): Shaper {
-	const vTol = 1 / shaperDefaults.SHAPER_VIBRATION_REDUCTION; // vibration tolerance
-	const df = Math.sqrt(1 - dampingRatio ** 2);
-	const K = Math.exp((-dampingRatio * Math.PI) / df);
-	const tD = 1 / (shaperFreq * df);
-
-	const V2 = vTol ** 2;
-	const X = Math.pow(V2 * (Math.sqrt(1 - V2) + 1), 1 / 3);
-	const a1 = (3 * X * X + 2 * X + 3 * V2) / (16 * X);
-	const a2 = (0.5 - a1) * K;
-	const a3 = a2 * K;
-	const a4 = a1 * K * K * K;
-
-	const A = [a1, a2, a3, a4];
-	const T = [0, 0.5 * tD, tD, 1.5 * tD];
-	return [A, T];
+	const t = [
+		[0, 0, 0, 0],
+		[0.4989, 0.1627, -0.54262, 6.1618],
+		[0.99748, 0.18382, -1.5827, 8.1712],
+		[1.4992, -0.09297, -0.28338, 1.8571],
+	];
+	const a = [
+		[0.16054, 0.76699, 2.2656, -1.2275],
+		[0.33911, 0.45081, -2.5808, 1.7365],
+		[0.34089, -0.61533, -0.68765, 0.42261],
+		[0.15997, -0.60246, 1.0028, -0.93145],
+	];
+	return getShaperFromExpansionCoeffs(shaperFreq, dampingRatio, t, a);
 }
 
 export function get3HumpEiShaper(shaperFreq: number, dampingRatio: number): Shaper {
-	const vTol = 1 / shaperDefaults.SHAPER_VIBRATION_REDUCTION; // vibration tolerance
-	const df = Math.sqrt(1 - dampingRatio ** 2);
-	const K = Math.exp((-dampingRatio * Math.PI) / df);
-	const tD = 1 / (shaperFreq * df);
-
-	const K2 = K * K;
-	const a1 = 0.0625 * (1 + 3 * vTol + 2 * Math.sqrt(2 * (vTol + 1) * vTol));
-	const a2 = 0.25 * (1 - vTol) * K;
-	const a3 = (0.5 * (1 + vTol) - 2 * a1) * K2;
-	const a4 = a2 * K2;
-	const a5 = a1 * K2 * K2;
-
-	const A = [a1, a2, a3, a4, a5];
-	const T = [0, 0.5 * tD, tD, 1.5 * tD, 2 * tD];
-	return [A, T];
+	const t = [
+		[0, 0, 0, 0],
+		[0.49974, 0.23834, 0.44559, 12.472],
+		[0.99849, 0.29808, -2.3646, 23.399],
+		[1.4987, 0.10306, -2.0139, 17.032],
+		[1.9996, -0.28231, 0.61536, 5.4045],
+	];
+	const a = [
+		[0.11275, 0.76632, 3.2916, -1.4438],
+		[0.23698, 0.61164, -2.5785, 4.8522],
+		[0.30008, -0.19062, -2.1456, 0.13744],
+		[0.23775, -0.73297, 0.46885, -2.0865],
+		[0.11244, -0.45439, 0.96382, -1.46],
+	];
+	return getShaperFromExpansionCoeffs(shaperFreq, dampingRatio, t, a);
 }
 
 export const INPUT_SHAPERS = [

@@ -2,6 +2,62 @@
 
 This is the repository for the [RatOS](os.ratrig.com) configurator - a 3d printer provisioning application for RatOS with config generation, board identification, provisioning and automatic flashing. 
 
+## This branch: RatOS v2.1.x on mainline Klipper
+
+`v2.1.x-mainline` is RatOS's `v2.1.x` source (`9a820c0`) with the
+configurator patches from
+[ratos-klipper-update](https://github.com/jpapiez/ratos-klipper-update)
+(Obramko's port of RatOS to Klipper v0.14.0) applied as individual
+commits, plus this fork's printer and toolboard profiles.
+
+**Klipper it expects:** `Obramko/klipper`, branch `ratos-mainline/v2.1.x`,
+commit `74a002d5ceceb0c1e813b3d1e648cb29c364d07b`. That is Klipper
+`v0.14.0` (`c9559fa0`) with the six commits RatOS keeps on its own fork
+and one fix of ratos-klipper-update's, built from its `klipper/patches`
+(see its `klipper/PROVENANCE.md`). `configuration/moonraker.conf` pins it
+and `configuration/scripts/klipper-fork-migration.sh` moves a Klipper
+checkout over to it. The configurator alone does not make a printer run
+mainline Klipper, and the RatOS modules in this branch do not load on
+RatOS's Klipper v0.12 fork.
+
+**Not published:** Moonraker updates the configurator from this fork's
+`v2.1.x-mainline-deployment` branch, which has not been built. Until it
+exists, a printer cannot install or update this branch through Moonraker.
+No releases or images are made from this branch.
+
+Patches from ratos-klipper-update that are left out: the web-branches
+(`feat/cli-fluidd-versions` with `feat/moonraker-login` and
+`feat/configurator-api-login`). Its web patch for the Realtime Analysis
+EI shapers is applied.
+Without the login branches, the configurator talks to Moonraker without
+logging in. Moonraker's `force_logins` is not supported: VAOC and the
+Realtime Analysis lose their connection, and the board version check can
+read a refused print-state request as a stopped printer.
+
+**Trident users of earlier builds of this fork:** the Trident now follows
+VoronDesign's config (X and Y inverted, Z not). Earlier builds had the
+opposite defaults. A `printer.cfg` that already exists is kept, but if you
+let the configurator overwrite it, check every motor's direction and the
+endstops before homing.
+
+**LDO Trident kit (`ldo-voron-trident`):** a geometry preset for LDO's
+Rev. D kit in the 300 mm size: LDO's Z travel, Z tilt positions,
+thermistors and motor currents, with the Trident's default electronics.
+LDO's kit uses a Leviathan and a Nitehawk-SB. RatOS has no Nitehawk-SB
+definition, and its Nitehawk-36 has the accelerometer on a different pin.
+If you choose the Leviathan with your hotend thermistor on a toolboard
+(as in LDO's kit) and wired the bed as LDO does, add this to
+`printer.cfg`, because RatOS reads the bed on PA1 and does not apply the
+Leviathan's 2.2 kΩ thermistor pullup to the bed. Without a toolboard
+RatOS puts the hotend thermistor on PA2, so this would clash. Check both
+temperature readings at room temperature before heating anything:
+
+```
+[heater_bed]
+sensor_pin: PA2
+pullup_resistor: 2200
+```
+
 ## Contributing
 
 All non-hotfix pull requests (meaning additions, enhancements and features) should be submitted against the `development` branch.

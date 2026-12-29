@@ -38,8 +38,8 @@ class RatOSDualCarriageExtras:
 		self.ratos = self.printer.lookup_object('ratos')
 		self.gm_ratos = self.printer.lookup_object('gcode_macro RatOS')
 		self.dual_carriage = self.printer.lookup_object("dual_carriage")
-		self.dc_axis_index = self.dual_carriage.axis
-		self.dc_axis_name = {0: 'x', 1: 'y'}[self.dual_carriage.axis]
+		self.dc_axis_index = self.dual_carriage.get_axes()[0]
+		self.dc_axis_name = {0: 'x', 1: 'y'}[self.dc_axis_index]
 
 		self._register_commands()
 		self._register_command_overrides()

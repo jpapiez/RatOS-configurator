@@ -2,7 +2,7 @@
 
 if [ "$EUID" -ne 0 ]
   then echo "ERROR: Please run as root"
-  exit
+  exit 1
 fi
 
 SCRIPT_DIR=$( cd -- "$( dirname -- "${BASH_SOURCE[0]}" )" &> /dev/null && pwd )

@@ -163,12 +163,13 @@ run_git() {
 
 # Migration constants (readonly to prevent accidental modification)
 readonly OFFICIAL_KLIPPER_URL="https://github.com/Klipper3d/klipper.git"
-readonly RATOS_FORK_URL="https://github.com/Rat-OS/klipper.git"
+readonly RATOS_FORK_URL="https://github.com/Obramko/klipper.git"
 readonly DEPRECATED_FORK_URLS=(
+	"https://github.com/Rat-OS/klipper.git" # stock RatOS fork, based on Klipper v0.12
 	"https://github.com/tg73/klipper.git" # tg73 fork sometimes used during development
 )
 readonly RATOS_FORK_REMOTE="ratos-fork"
-readonly TARGET_BRANCH="ratos/v2.1.x"
+readonly TARGET_BRANCH="ratos-mainline/v2.1.x"
 readonly MOONRAKER_CONF_PATH="$SCRIPT_DIR/../moonraker.conf"
 
 # extract_target_commit_from_moonraker() - Dynamically extracts klipper pinned_commit from moonraker.conf
@@ -252,7 +253,7 @@ extract_target_commit_from_moonraker()
     fi
 
     # Validate commit hash format (40-character hexadecimal string)
-    if ! echo "$extracted_commit" | grep -qE '^[a-fA-F0-9]{40}$'; then
+    if ! grep -qE '^[a-fA-F0-9]{40}$' <<< "$extracted_commit"; then
         log_error "Invalid commit hash format: $extracted_commit" "extract_commit" "INVALID_COMMIT_HASH_FORMAT" 1>&2
         log_error "Expected 40-character hexadecimal string" "extract_commit" "INVALID_COMMIT_HASH_FORMAT" 1>&2
         return 3

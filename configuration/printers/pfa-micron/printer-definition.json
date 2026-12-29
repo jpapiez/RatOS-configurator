@@ -1,0 +1,130 @@
+{
+	"$schema": "../printer-definition.schema.json",
+	"name": "Micron R1",
+	"description": "180 mm CoreXY printer with a flying gantry from Printers for Ants. Z drive: the kit's Nema 17 belt drive or G2Z (Galileo 2 Z gearboxes). Defaults to the Micron-mount Klicky probe; its dock positions are hardware-specific, so check them on your printer before the first probe deploy.",
+	"manufacturer": "Printers for Ants",
+	"documentationLink": "https://github.com/PrintersForAnts/Micron",
+	"image": "pfa-micron.png",
+	"template": "pfa-micron-printer.template.cfg",
+	"driverCountRequired": 7,
+	"bedMargin": {
+		"x": [0, 0],
+		"y": [0, 10]
+	},
+	"sizes": {
+		"180": {
+			"x": 173,
+			"y": 180,
+			"z": 165
+		}
+	},
+	"speedLimits": {
+		"basic": {
+			"accel": 5000,
+			"velocity": 200,
+			"z_accel": 350,
+			"z_velocity": 25,
+			"travel_accel": 5000,
+			"travel_velocity": 200
+		}
+	},
+	"zDrives": [
+		{
+			"id": "nema-17",
+			"title": "Nema 17 belt drive (LDO and Formbot kits)",
+			"stepper": "LDO-42STH40-1684AC",
+			"rotationDistance": 32,
+			"gearRatio": "64:16",
+			"source": "https://github.com/PrintersForAnts/Micron/blob/73c9952366f5961e6c320f7e6257c64868fcd0d2/Firmware/printer_data/config/printer.cfg"
+		},
+		{
+			"id": "g2z",
+			"title": "G2Z (Galileo 2 Z gearboxes)",
+			"stepper": "LDO-G2Z-9T",
+			"rotationDistance": 40,
+			"gearRatio": "9:1",
+			"microstepping": 32,
+			"source": "https://github.com/JaredC01/Galileo2/blob/98f8a37944d7277cd37231776400553cc402219f/README.md#klipper-settings-for-g2-z-drivers-g2z"
+		}
+	],
+	"defaults": {
+		"board": "btt-octopus-11",
+		"toolheads": [
+			{
+				"axis": "x",
+				"extruder": "clockwork-2",
+				"hotend": "dragon-high-flow",
+				"partFan": "4pin",
+				"hotendFan": "2pin",
+				"probe": "micron-klicky",
+				"xEndstop": "endstop",
+				"yEndstop": "endstop"
+			}
+		],
+		"rails": [
+			{
+				"axis": "x",
+				"axisDescription": "The B motor in the CoreXY system (stepper_x in the Printers for Ants Micron firmware)",
+				"current": 0.8,
+				"homingSpeed": 60,
+				"rotationDistance": 32,
+				"driver": "BTT-TMC2209-13",
+				"stepper": "LDO-35STH52-2004AH"
+			},
+			{
+				"axis": "y",
+				"axisDescription": "The A motor in the CoreXY system (stepper_y in the Printers for Ants Micron firmware)",
+				"current": 0.8,
+				"homingSpeed": 60,
+				"rotationDistance": 32,
+				"driver": "BTT-TMC2209-13",
+				"stepper": "LDO-35STH52-2004AH"
+			},
+			{
+				"axis": "z",
+				"axisDescription": "The Z motor located on the front left of the bottom of the printer",
+				"current": 0.8,
+				"driver": "BTT-TMC2209-13",
+				"stepper": "LDO-42STH40-1684AC",
+				"rotationDistance": 32,
+				"gearRatio": "64:16",
+				"homingSpeed": 8
+			},
+			{
+				"axis": "z1",
+				"axisDescription": "The Z motor located on the rear left of the bottom of the printer",
+				"current": 0.8,
+				"driver": "BTT-TMC2209-13",
+				"stepper": "LDO-42STH40-1684AC",
+				"rotationDistance": 32,
+				"gearRatio": "64:16"
+			},
+			{
+				"axis": "z2",
+				"axisDescription": "The Z motor located on the rear right of the bottom of the printer",
+				"current": 0.8,
+				"driver": "BTT-TMC2209-13",
+				"stepper": "LDO-42STH40-1684AC",
+				"rotationDistance": 32,
+				"gearRatio": "64:16"
+			},
+			{
+				"axis": "z3",
+				"axisDescription": "The Z motor located on the front right of the bottom of the printer",
+				"current": 0.8,
+				"driver": "BTT-TMC2209-13",
+				"stepper": "LDO-42STH40-1684AC",
+				"rotationDistance": 32,
+				"gearRatio": "64:16"
+			},
+			{
+				"axis": "extruder",
+				"axisDescription": "The extruder motor used for your toolhead",
+				"current": 0.707,
+				"driver": "BTT-TMC2209-13",
+				"stepper": "LDO-36STH20-1004AHG",
+				"rotationDistance": 0
+			}
+		]
+	}
+}

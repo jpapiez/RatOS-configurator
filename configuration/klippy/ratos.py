@@ -853,7 +853,11 @@ class RatOS:
 		# a critical RatOS initialization order failure. We cannot continue safely.
 		# We don't just call CALCULATE_PRINTABLE_AREA here as this should never
 		# happen during normal operation, and the cause should be investigated.
-		cpa_done = bool(self.gm_calculate_printable_area.variables['calculated'])
+		if none_if_not_valid and self.gm_calculate_printable_area is None:
+			# Status can be requested before _connect has run, e.g. by a client that subscribes during startup.
+			cpa_done = False
+		else:
+			cpa_done = bool(self.gm_calculate_printable_area.variables['calculated'])
 		if not cpa_done:
 			if none_if_not_valid:
 				return (None, None)
@@ -1075,7 +1079,7 @@ class RatOS:
 	def _get_nozzle_diameter(self):
 		extruder_name = 'extruder'
 
-		if self.dual_carriage and self.dual_carriage.dc[1].mode.lower() == 'primary':
+		if self.dual_carriage and self.dual_carriage.get_status()['carriage_1'].lower() == 'primary':
 			extruder_name = 'extruder1'
 
 		extruder = self.printer.lookup_object(extruder_name)
