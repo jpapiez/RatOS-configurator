@@ -309,6 +309,12 @@ ensure_moonraker_fork_remote()
 			;;
 	esac
 
+	# Moonraker updates and recovery clones follow origin, so only switch to a fork that answers.
+	if ! run_as_user "${RATOS_USERNAME}" timeout 30 env GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code "$fork_url" refs/heads/master >/dev/null 2>&1; then
+		log_warn "Cannot reach $fork_url (master); leaving Moonraker origin at $current_url" "ensure_moonraker_fork_remote" "MOONRAKER_FORK_UNREACHABLE"
+		return 0
+	fi
+
 	if ! execute_with_logging "ensure_moonraker_fork_remote" "GIT_REMOTE_UPDATE_FAILED" run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" remote set-url origin "$fork_url"; then
 		log_error "Failed to point Moonraker origin at $fork_url" "ensure_moonraker_fork_remote" "GIT_REMOTE_UPDATE_FAILED"
 		return 1
