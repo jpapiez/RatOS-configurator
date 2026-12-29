@@ -1024,9 +1024,31 @@ describe('server', async () => {
 					const steps = [...sections.entries()].filter(([, v]) => v.has('step_pin')).map(([, v]) => v.get('step_pin'));
 					expect(new Set(steps).size, `step pins ${steps.join(' ')}`).toEqual(steps.length);
 					const printerCfg = files.find((file) => file.fileName === 'printer.cfg')!.content;
-					expect(printerCfg).toContain('LDO CNC AWD: COMMISSIONING');
+					expect(printerCfg).toContain('LDO CNC AWD (EXPERIMENTAL, NOT TESTED ON HARDWARE): COMMISSIONING');
+					// A retrofit that keeps an older printer.cfg still gets the placeholder from the regenerated RatOS.cfg.
+					const ratosSections = await resolveKlipperSections(files, 'RatOS.cfg');
+					expect(ratosSections.get('stepper_x1')?.get('dir_pin')).toEqual('UNVERIFIED_x1_dir_pin');
+					expect(ratosSections.get('stepper_y1')?.get('dir_pin')).toEqual('UNVERIFIED_y1_dir_pin');
 				},
 			);
+			describe('AWD refuses configurations it cannot run safely', () => {
+				const awd = parsedPrinters.find((p) => p.id === 'voron-trident-awd')!;
+				const build = (edit: (s: SerializedPrinterConfiguration) => SerializedPrinterConfiguration) => async () =>
+					getFilesToWrite(await deserializePrinterConfiguration(edit(serializedConfigFromDefaults(awd))));
+				test('sensorless X homing', async () => {
+					await expect(
+						build((s) => ({ ...s, toolheads: s.toolheads.map((t) => ({ ...t, xEndstop: 'sensorless' })) }))(),
+					).rejects.toThrow(/Sensorless/);
+				});
+				test('front and rear motors with different rotation distances', async () => {
+					await expect(
+						build((s) => ({
+							...s,
+							rails: s.rails.map((r) => (r.axis === 'x1' ? { ...r, rotationDistance: 32 } : r)),
+						}))(),
+					).rejects.toThrow(/stepper_x1 and stepper_x .*rotation distance/);
+				});
+			});
 			test.each(named)('$name matches the snapshot', async (c) => {
 				const { printer, size, drive } = c;
 				const files = await generate(c);

@@ -1,7 +1,7 @@
 {
 	"$schema": "../printer-definition.schema.json",
-	"name": "Trident AWD (LDO CNC AWD kit)",
-	"description": "Voron Trident with LDO's CNC all-wheel-drive kit: a second motor on each CoreXY belt. The front motors' directions must be checked on the printer before Klipper will start",
+	"name": "Trident AWD (LDO CNC AWD kit, experimental)",
+	"description": "Voron Trident with LDO's CNC all-wheel-drive kit: a second motor on each CoreXY belt. Experimental and not tested on hardware: the front motors' directions must be checked on the printer before Klipper will start, and X and Y need physical endstops",
 	"manufacturer": "Voron Design",
 	"documentationLink": "https://github.com/VCProjects/LDO_AWD/tree/main/Voron-Trident",
 	"image": "../voron-trident/voron-trident.png",
@@ -71,7 +71,7 @@
 			},
 			{
 				"axis": "x1",
-				"axisDescription": "The front right motor of the AWD kit (stepper_x1), on the rear left motor's belt (the kit's A1). Its direction must be checked on the printer",
+				"axisDescription": "The front right motor of the AWD kit (stepper_x1), on the rear left motor's belt (the kit's A1). Same motor, driver, current and rotation distance as its partner; its direction must be checked on the printer",
 				"current": 0.8,
 				"performanceMode": {
 					"current": 1.3
@@ -95,7 +95,7 @@
 			},
 			{
 				"axis": "y1",
-				"axisDescription": "The front left motor of the AWD kit (stepper_y1), on the rear right motor's belt (the kit's B1). Its direction must be checked on the printer",
+				"axisDescription": "The front left motor of the AWD kit (stepper_y1), on the rear right motor's belt (the kit's B1). Same motor, driver, current and rotation distance as its partner; its direction must be checked on the printer",
 				"current": 0.8,
 				"performanceMode": {
 					"current": 1.3

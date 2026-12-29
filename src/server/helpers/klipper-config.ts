@@ -511,20 +511,24 @@ export const constructKlipperConfigHelpers = async (
 				})
 				.join('\n');
 		},
-		renderMotorSections() {
+		renderMotorSections(options: { unverifiedDirections?: PrinterAxis[] } = {}) {
 			const sections = config.rails.map((r) => {
 				return (
 					utils.getMotorComments(r).join('\n') +
 					'\n' +
 					this.renderDriverSection(r, true) +
 					'\n' +
-					this.renderStepperSection(r, true)
+					this.renderStepperSection(r, true, options.unverifiedDirections?.includes(r.axis) ?? false)
 				);
 			});
 			sections.push(this.renderBoardQuirks());
 			return sections.join('\n');
 		},
-		renderStepperSection(axis: PrinterAxis | Zod.infer<typeof PrinterRail>, noHeader = false) {
+		renderStepperSection(
+			axis: PrinterAxis | Zod.infer<typeof PrinterRail>,
+			noHeader = false,
+			directionUnverified = false,
+		) {
 			const rail = typeof axis === 'object' ? axis : config.rails.find((r) => r.axis === axis);
 			if (rail == null) {
 				throw new Error(`No rail found for axis ${axis}`);
@@ -533,7 +537,10 @@ export const constructKlipperConfigHelpers = async (
 			section.push(
 				`[${utils.getAxisStepperName(rail.axis)}]`,
 				`step_pin: ${utils.getRailPinValue(rail.axis, '_step_pin')}`,
-				`dir_pin: ${utils.getRailPinValue(rail.axis, '_dir_pin')}`,
+				// An unknown pin name stops Klipper at startup until printer.cfg sets the direction.
+				directionUnverified
+					? `dir_pin: UNVERIFIED_${utils.printerAxisToPinAliasPrefix(rail.axis)}_dir_pin # set dir_pin in printer.cfg`
+					: `dir_pin: ${utils.getRailPinValue(rail.axis, '_dir_pin')}`,
 				`enable_pin: !${utils.getRailPinValue(rail.axis, '_enable_pin')}`,
 				`microsteps: ${rail.microstepping}`,
 				`full_steps_per_rotation: ${rail.stepper.fullStepsPerRotation}`,

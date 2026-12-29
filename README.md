@@ -75,15 +75,27 @@ VoronDesign's config calls the rear left motor B and the rear right one A;
 the kit's README and Klipper's CoreXY notes use the opposite letters. The
 table goes by position.
 
-**Hardware risk.** A front motor turning the wrong way fights its rear
-partner and can strip the belt, the pulley teeth or the motor. Nobody has
-published a Klipper config for this kit, and the front motors' direction
-depends on the wiring, so it is not guessed: `printer.cfg` gets the
-placeholder `dir_pin: UNVERIFIED_x1_dir_pin` (and `y1`). Klipper refuses
-that pin name and will not start until you set the direction. The
-generated `printer.cfg` has the commissioning steps: loosen the front
-pulleys, buzz each motor, set the directions, tighten the pulleys, then a
-short move at low current with M112 ready.
+**Experimental, hardware risk.** A front motor turning the wrong way
+fights its rear partner and can strip the belt, the pulley teeth or the
+motor. Nobody has published a Klipper config for this kit, and the front
+motors' direction depends on the wiring, so it is not guessed: both
+`RatOS.cfg` and `printer.cfg` get the placeholder
+`dir_pin: UNVERIFIED_x1_dir_pin` (and `y1`). Klipper refuses that pin name
+and will not start until you set the direction in `printer.cfg`, even when
+you convert an existing Trident and keep its old `printer.cfg`. Set it again
+after any change to the motor wiring or driver slots.
+
+The generated `printer.cfg` has the commissioning steps: loosen the front
+pulleys, compare the first `STEPPER_BUZZ` stroke of each front motor with
+its rear partner, couple the pulleys with LDO's belt tensioning steps,
+check the front corners with the motors off, then one short move at a time
+at low current with M112 ready, and check the endstops before the first
+homing.
+
+The configurator refuses an AWD config with sensorless X or Y homing (not
+verified with two motors per belt) or with front and rear motors on a belt
+that differ in motor, rotation distance, microsteps, full steps or gear
+ratio.
 
 The board needs eight drivers and `x1` and `y1` pin aliases. On the
 default Octopus they are driver 4 (`x1`, shared with the Voron 2.4's
