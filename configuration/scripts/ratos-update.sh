@@ -309,9 +309,23 @@ ensure_moonraker_fork_remote()
 			;;
 	esac
 
-	# Moonraker updates and recovery clones follow origin, so only switch to a fork that answers.
-	if ! run_as_user "${RATOS_USERNAME}" timeout 30 env GIT_TERMINAL_PROMPT=0 git ls-remote --exit-code "$fork_url" refs/heads/master >/dev/null 2>&1; then
-		log_warn "Cannot reach $fork_url (master); leaving Moonraker origin at $current_url" "ensure_moonraker_fork_remote" "MOONRAKER_FORK_UNREACHABLE"
+	# Moonraker updates and recovery clones follow origin's master, so only switch when
+	# the fork answers and its master contains the Moonraker commit moonraker.conf pins.
+	local pinned_commit
+	pinned_commit=$(awk '
+		/^\[/ { in_section = ($0 ~ /^\[update_manager moonraker\][[:space:]]*$/) }
+		in_section && /^pinned_commit:/ { sub(/^pinned_commit:[[:space:]]*/, ""); sub(/[[:space:]].*$/, ""); print; exit }
+	' "$SCRIPT_DIR/../moonraker.conf" 2>/dev/null)
+	if [[ ! "$pinned_commit" =~ ^[0-9a-f]{40}$ ]]; then
+		log_warn "Cannot read the Moonraker pinned_commit from moonraker.conf; leaving Moonraker origin at $current_url" "ensure_moonraker_fork_remote" "MOONRAKER_PIN_UNREADABLE"
+		return 0
+	fi
+	if ! run_as_user "${RATOS_USERNAME}" timeout 120 env GIT_TERMINAL_PROMPT=0 git -C "${MOONRAKER_DIR}" fetch --quiet --no-tags "$fork_url" master >/dev/null 2>&1; then
+		log_warn "Cannot fetch master from $fork_url; leaving Moonraker origin at $current_url" "ensure_moonraker_fork_remote" "MOONRAKER_FORK_UNREACHABLE"
+		return 0
+	fi
+	if ! run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" merge-base --is-ancestor "$pinned_commit" FETCH_HEAD >/dev/null 2>&1; then
+		log_warn "$fork_url master does not contain pinned commit $pinned_commit; leaving Moonraker origin at $current_url" "ensure_moonraker_fork_remote" "MOONRAKER_FORK_MISSING_PIN"
 		return 0
 	fi
 
