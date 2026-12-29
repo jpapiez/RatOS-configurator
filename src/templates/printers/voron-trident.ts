@@ -18,7 +18,7 @@ ${helper.renderBoards()}
 ${helper.renderBase()}
 [include RatOS/printers/voron-trident/voron-trident.cfg]
 [include RatOS/printers/voron-trident/macros.cfg]
-[include RatOS/printers/voron-trident/${config.size.x}.cfg]
+[include RatOS/printers/${config.printer.id}/${config.size.x}.cfg]
 
 # Extruder
 ${helper.renderExtruder()}

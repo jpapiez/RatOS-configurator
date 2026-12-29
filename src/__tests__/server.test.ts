@@ -103,6 +103,14 @@ const expectedDirInverted: Record<string, Record<string, boolean>> = {
 		stepper_z2: false,
 		extruder: false,
 	},
+	// MotorDynamicsLab/LDOVoronTrident 1fcd7492, Firmware/printer-leviathan-rev-d.cfg.
+	'ldo-voron-trident': {
+		stepper_x: true,
+		stepper_y: true,
+		stepper_z: false,
+		stepper_z1: false,
+		stepper_z2: false,
+	},
 };
 
 // Heater PIDs from the maker's reference config, same sources as above.
@@ -112,6 +120,10 @@ const expectedPids: Record<string, Record<string, [string, string, string]>> = {
 		heater_bed: ['58.437', '2.347', '363.769'],
 	},
 	'voron-trident': {
+		extruder: ['26.213', '1.304', '131.721'],
+		heater_bed: ['58.437', '2.347', '363.769'],
+	},
+	'ldo-voron-trident': {
 		extruder: ['26.213', '1.304', '131.721'],
 		heater_bed: ['58.437', '2.347', '363.769'],
 	},
@@ -885,7 +897,7 @@ describe('server', async () => {
 			// Every file generated from the defaults must stay byte-identical to the reviewed snapshot.
 			// Only KLIPPER_CONFIG_PATH (embedded in [save_variables]) depends on the machine.
 			const cases = parsedPrinters
-				.filter((printer) => ['pfa-micron', 'voron-trident'].includes(printer.id))
+				.filter((printer) => ['pfa-micron', 'voron-trident', 'ldo-voron-trident'].includes(printer.id))
 				.flatMap((printer) =>
 					Object.keys(printer.sizes).flatMap((size) =>
 						(printer.zDrives ?? [undefined]).map((drive) => ({ printer, size, drive })),
@@ -895,6 +907,7 @@ describe('server', async () => {
 				expect(
 					cases.map(({ printer, size, drive }) => `${printer.id}-${size}-${drive?.id ?? 'default'}`).sort(),
 				).toEqual([
+					'ldo-voron-trident-300-default',
 					'pfa-micron-180-g2z',
 					'pfa-micron-180-nema-17',
 					'voron-trident-250-default',
@@ -943,6 +956,24 @@ describe('server', async () => {
 						kd,
 					]);
 				}
+			});
+			test("the LDO Trident kit uses LDO's Z travel, Z tilt positions and thermistors", async () => {
+				const ldo = named.find((c) => c.printer.id === 'ldo-voron-trident');
+				expect(ldo).toBeDefined();
+				const sections = await resolveKlipperSections(await generate(ldo!), 'printer.cfg');
+				expect(sections.get('stepper_z')?.get('position_max')).toEqual('280');
+				const pairs = (key: string) =>
+					sections
+						.get('z_tilt')
+						?.get(key)
+						?.split('\n')
+						.map((l) => l.trim())
+						.filter(Boolean);
+				expect(pairs('z_positions')).toEqual(['-50, 18', '150, 348', '350, 18']);
+				expect(pairs('points')).toEqual(['30, 5', '150, 245', '270, 5']);
+				expect(sections.get('heater_bed')?.get('sensor_type')).toEqual('ATC Semitec 104NT-4-R025H42G');
+				expect(sections.get('heater_bed')?.get('max_power')).toEqual('0.6');
+				expect(sections.get('extruder')?.get('sensor_type')).toEqual('ATC Semitec 104NT-4-R025H42G');
 			});
 			test.each(named)('$name matches the snapshot', async (c) => {
 				const { printer, size, drive } = c;
