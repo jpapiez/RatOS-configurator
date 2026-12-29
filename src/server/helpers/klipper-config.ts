@@ -569,6 +569,8 @@ export const constructKlipperConfigHelpers = async (
 		renderUserStepperSections<UserLine extends string>(customization: {
 			[key in PrinterAxis]?: {
 				directionInverted: boolean;
+				/** Render a placeholder dir_pin that Klipper rejects, so the direction must be set on the printer. */
+				directionUnverified?: boolean;
 				rotationComment?: string;
 				additionalLines?: ExcludeStepperParameters<UserLine>;
 			} & (key extends PrinterAxis.x | PrinterAxis.y | PrinterAxis.dual_carriage
@@ -582,7 +584,7 @@ export const constructKlipperConfigHelpers = async (
 					config.rails
 						.map((r) => {
 							const custom = customization[r.axis];
-							const { directionInverted, rotationComment, additionalLines } = custom ?? {};
+							const { directionInverted, directionUnverified, rotationComment, additionalLines } = custom ?? {};
 							const limits = custom != null && 'limits' in custom ? custom.limits : null;
 							const safeDistance = custom != null && 'safeDistance' in custom ? custom.safeDistance : undefined;
 							return this.renderUserStepperSection(
@@ -592,6 +594,7 @@ export const constructKlipperConfigHelpers = async (
 								safeDistance,
 								rotationComment,
 								additionalLines,
+								directionUnverified,
 							);
 						})
 						.join('\n')
@@ -610,6 +613,7 @@ export const constructKlipperConfigHelpers = async (
 			safeDistance?: number,
 			rotationComment?: string,
 			additionalLines?: ExcludeStepperParameters<UserLine>,
+			directionUnverified: boolean = false,
 		) {
 			const rail = typeof axis === 'object' ? axis : config.rails.find((r) => r.axis === axis);
 			if (rail == null) {
@@ -623,12 +627,22 @@ export const constructKlipperConfigHelpers = async (
 			if (rail.axis === PrinterAxis.extruder || rail.axis === PrinterAxis.extruder1) {
 				extruderPinPrefix = utils.getExtruderPinPrefix(rail.axis);
 			}
+			const dirPinAlias = `${extruderPinPrefix}${utils.printerAxisToPinAliasPrefix(rail.axis)}_dir_pin`;
 			const section = utils
 				.getMotorComments(rail, undefined, true)
-				.concat([
-					`[${utils.getAxisStepperName(rail.axis)}]`,
-					`dir_pin: ${directionInverted ? '!' : ''}${extruderPinPrefix}${utils.printerAxisToPinAliasPrefix(rail.axis)}_dir_pin ${dirComment}`,
-				]);
+				.concat(
+					directionUnverified
+						? [
+								`# The direction of ${utils.getAxisStepperName(rail.axis)} has not been verified, and Klipper will not start until you set it.`,
+								`# Check it on the printer first, then replace the placeholder with ${dirPinAlias} or !${dirPinAlias}.`,
+								`[${utils.getAxisStepperName(rail.axis)}]`,
+								`dir_pin: UNVERIFIED_${dirPinAlias}`,
+							]
+						: [
+								`[${utils.getAxisStepperName(rail.axis)}]`,
+								`dir_pin: ${directionInverted ? '!' : ''}${dirPinAlias} ${dirComment}`,
+							],
+				);
 			if (rail.axis === PrinterAxis.extruder || rail.axis === PrinterAxis.extruder1) {
 				const toolhead = utils.getToolhead(rail.axis);
 				if (toolhead == null) {
