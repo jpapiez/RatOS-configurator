@@ -277,6 +277,7 @@ verify_registered_extensions()
 
 	declare -A expected_moonraker_extensions=(
 		["timelapse"]=$(realpath "${RATOS_USER_HOME}/moonraker-timelapse/component/timelapse.py")
+		["spoolman_idex"]=$(realpath "${RATOS_PRINTER_DATA_DIR}/config/RatOS/moonraker/spoolman_idex.py")
 	)
 
     # Track found extensions
