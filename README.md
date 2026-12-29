@@ -58,6 +58,42 @@ sensor_pin: PA2
 pullup_resistor: 2200
 ```
 
+### Voron Trident with the LDO CNC AWD kit (`voron-trident-awd`)
+
+[LDO's CNC AWD kit](https://github.com/VCProjects/LDO_AWD/tree/main/Voron-Trident)
+adds a second motor to each CoreXY belt. This printer is the Trident
+(250, 300, 350) with two more motors:
+
+| Klipper section | Position | Same belt as | LDO AWD name |
+|---|---|---|---|
+| `stepper_x` | rear left | `stepper_x1` | A |
+| `stepper_x1` | front right | `stepper_x` | A1 |
+| `stepper_y` | rear right | `stepper_y1` | B |
+| `stepper_y1` | front left | `stepper_y` | B1 |
+
+VoronDesign's config calls the rear left motor B and the rear right one A;
+the kit's README and Klipper's CoreXY notes use the opposite letters. The
+table goes by position.
+
+**Hardware risk.** A front motor turning the wrong way fights its rear
+partner and can strip the belt, the pulley teeth or the motor. Nobody has
+published a Klipper config for this kit, and the front motors' direction
+depends on the wiring, so it is not guessed: `printer.cfg` gets the
+placeholder `dir_pin: UNVERIFIED_x1_dir_pin` (and `y1`). Klipper refuses
+that pin name and will not start until you set the direction. The
+generated `printer.cfg` has the commissioning steps: loosen the front
+pulleys, buzz each motor, set the directions, tighten the pulleys, then a
+short move at low current with M112 ready.
+
+The board needs eight drivers and `x1` and `y1` pin aliases. On the
+default Octopus they are driver 4 (`x1`, shared with the Voron 2.4's
+`z3`) and driver 3 (`y1`). The LDO Leviathan has seven drivers and can't
+run this printer. Travel is the Trident's; the front motor mounts cost
+the front corners some area (with a Stealthburner X 17.8 mm and Y 47.6
+mm, per the kit's README), so keep prints out of them.
+
+Not tested on hardware.
+
 ## Contributing
 
 All non-hotfix pull requests (meaning additions, enhancements and features) should be submitted against the `development` branch.
