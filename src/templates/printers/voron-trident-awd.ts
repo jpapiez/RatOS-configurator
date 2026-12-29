@@ -60,8 +60,9 @@ export const awdWiring = (config: PrinterConfiguration, helper: KlipperConfigHel
 	].join(' ');
 
 /**
- * Checked by Klipper at startup, after printer.cfg overrides are applied, which the wizard cannot see. Emergency
- * stops (motors still off) if the motors on a belt differ or the directions were verified for other pins.
+ * Checked by Klipper at startup, after printer.cfg overrides are applied, which the wizard cannot see. Homing starts
+ * locked: RatOS's HOME_X and HOME_Y emergency stop before moving on any homing method other than endstop/sensorless.
+ * Only a passing guard unlocks it, so a guard that has not run yet, was never recorded or failed leaves homing locked.
  */
 const startupGuard = (config: PrinterConfiguration, helper: KlipperConfigHelper) => `
 #############################################################################################################
@@ -79,6 +80,12 @@ variable_wiring: ""
 gcode:
 	# Only holds the variable above.
 
+# Homing stays locked until the startup guard below passes. HOME_X and HOME_Y stop the printer on this value.
+[gcode_macro RatOS]
+variable_homing_x: "awd-locked-see-printer-cfg-commissioning"
+variable_homing_y: "awd-locked-see-printer-cfg-commissioning"
+
+# Runs as early as possible on purpose and needs nothing from RATOS_INIT, so it does not wait for it.
 [delayed_gcode _AWD_STARTUP_GUARD]
 initial_duration: 0.1
 gcode:
@@ -99,7 +106,10 @@ gcode:
 	{% if problems|length > 0 %}
 		{action_emergency_stop("RatOS AWD: " ~ problems|join(" "))}
 	{% elif verified == "" %}
-		{action_respond_info("RatOS AWD: commissioning is not finished. Follow the steps in printer.cfg before homing or printing.")}
+		{action_respond_info("RatOS AWD: commissioning is not finished, so homing is locked. Follow the steps in printer.cfg.")}
+	{% else %}
+		SET_GCODE_VARIABLE MACRO=RatOS VARIABLE=homing_x VALUE='"endstop"'
+		SET_GCODE_VARIABLE MACRO=RatOS VARIABLE=homing_y VALUE='"endstop"'
 	{% endif %}
 `;
 
@@ -145,13 +155,18 @@ const commissioning = (config: PrinterConfiguration, helper: KlipperConfigHelper
 ###    fighting: send M112 at once, power off and start again at step 1 (loosen the front pulleys first).
 ###    Low current and M112 limit the damage; they do not prevent it. If it glides, try G1 X-5, G1 Y5 and
 ###    G1 Y-5 the same way, then G90 and FIRMWARE_RESTART.
-### 7) Homing path: with the motors off (M84), move the toolhead by hand from the middle to the X endstop and
-###    then to the Y endstop, the way homing does. Stop at the first thing it touches and fix it before homing.
-###    Press each X and Y endstop by hand and check QUERY_ENDSTOPS reports it triggered. Then home one axis at a
-###    time, G28 X and then G28 Y, with a hand on the power switch.
-### 8) When all of this has passed, set variable_wiring below to the board and pins you verified:
+### 7) Homing is locked until the directions are recorded. Set variable_wiring below to the board and pins
+###    you verified, save and FIRMWARE_RESTART:
 ###      ${awdWiring(config, helper)}
-###    (the same value as variable_expected in [gcode_macro _AWD_WIRING] in RatOS.cfg).
+###    (the same value as variable_expected in [gcode_macro _AWD_WIRING] in RatOS.cfg). The startup guard unlocks
+###    homing only while this matches the generated pins.
+### 8) Homing path. The X and Y endstops are at the maximum (right and rear). G28 homes X to the right, moves X
+###    back to the middle, homes Y to the rear along that line and moves Y back to the middle, then homes Z in
+###    the middle. With the motors off (M84), put the toolhead in the middle and move it by hand the same way:
+###    right to the X endstop, back to the middle, rear to the Y endstop, back to the middle. Stop at the first
+###    thing it touches and fix it. Press each X and Y endstop by hand and check QUERY_ENDSTOPS reports it
+###    triggered. Then, with the toolhead in the middle and a hand on the power switch, run G28 X, then G28 Y,
+###    then a full G28.
 #############################################################################################################
 [gcode_macro _AWD_DIRECTIONS_VERIFIED]
 variable_wiring: ""

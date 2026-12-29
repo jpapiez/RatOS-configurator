@@ -1037,6 +1037,15 @@ describe('server', async () => {
 						'action_emergency_stop',
 					);
 					expect(sections.get('gcode_macro _AWD_DIRECTIONS_VERIFIED')?.get('variable_wiring')).toEqual('""');
+					// Homing stays locked (HOME_X/HOME_Y stop on an unknown method) until the guard unlocks it.
+					for (const s of [ratosSections, sections]) {
+						expect(s.get('gcode_macro RatOS')?.get('variable_homing_x')).toEqual(
+							'"awd-locked-see-printer-cfg-commissioning"',
+						);
+						expect(s.get('gcode_macro RatOS')?.get('variable_homing_y')).toEqual(
+							'"awd-locked-see-printer-cfg-commissioning"',
+						);
+					}
 				},
 			);
 			describe('AWD refuses configurations it cannot run safely', () => {
