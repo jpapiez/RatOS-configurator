@@ -27,3 +27,6 @@ devbox.d/klipper/
 
 # artifacts for local deployment tests
 /artifacts
+
+# Written by pnpm run lint:ci
+src/eslint_report.json

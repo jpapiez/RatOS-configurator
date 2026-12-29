@@ -114,19 +114,19 @@ const expectedDirInverted: Record<string, Record<string, boolean>> = {
 };
 
 // Heater PIDs from the maker's reference config, same sources as above.
-const expectedPids: Record<string, Record<string, [string, string, string]>> = {
-	'pfa-micron': {
-		extruder: ['21.527', '1.063', '108.982'],
-		heater_bed: ['58.437', '2.347', '363.769'],
-	},
-	'voron-trident': {
-		extruder: ['26.213', '1.304', '131.721'],
-		heater_bed: ['58.437', '2.347', '363.769'],
-	},
-	'ldo-voron-trident': {
-		extruder: ['26.213', '1.304', '131.721'],
-		heater_bed: ['58.437', '2.347', '363.769'],
-	},
+const expectedPids: Record<string, [section: string, pid: [string, string, string]][]> = {
+	'pfa-micron': [
+		['extruder', ['21.527', '1.063', '108.982']],
+		['heater_bed', ['58.437', '2.347', '363.769']],
+	],
+	'voron-trident': [
+		['extruder', ['26.213', '1.304', '131.721']],
+		['heater_bed', ['58.437', '2.347', '363.769']],
+	],
+	'ldo-voron-trident': [
+		['extruder', ['26.213', '1.304', '131.721']],
+		['heater_bed', ['58.437', '2.347', '363.769']],
+	],
 };
 
 const serializedConfigFromDefaults = (printer: PrinterDefinition): SerializedPrinterConfiguration => {
@@ -947,7 +947,7 @@ describe('server', async () => {
 					expect(dirPin, `${stepper} dir_pin`).toBeDefined();
 					expect(dirPin!.startsWith('!'), `${stepper} dir_pin ${dirPin}`).toBe(inverted);
 				}
-				for (const [heater, [kp, ki, kd]] of Object.entries(expectedPids[c.printer.id])) {
+				for (const [heater, [kp, ki, kd]] of expectedPids[c.printer.id]) {
 					const section = sections.get(heater);
 					expect(section?.get('control'), `[${heater}] control`).toEqual('pid');
 					expect([section?.get('pid_kp'), section?.get('pid_ki'), section?.get('pid_kd')], `[${heater}] PID`).toEqual([
