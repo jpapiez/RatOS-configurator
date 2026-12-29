@@ -1,0 +1,40 @@
+{
+	"$schema": "../board-definition.schema.json",
+	"boardImageFileName": "pinout.jpg",
+	"wireDiagramFileName": "pinout.jpg",
+	"isToolboard": true,
+	"name": "EBB36 Gen2 v1.0",
+	"manufacturer": "BIGTREETECH",
+	"id": "btt-ebb36-gen2-10",
+	"firmwareBinaryName": "firmware-btt-ebb36-gen2-10.bin",
+	"compileScript": "compile.sh",
+	"flashScript": "flash.sh",
+	"documentationLink": "https://github.com/bigtreetech/EBB/tree/master/EBB_GEN2/EBB36_GEN2",
+	"driverCount": 1,
+	"integratedDrivers": {
+		"extruder": "BTT-TMC2209-13"
+	},
+	"alternativePT1000Resistor": 2200,
+	"dfu": {
+		"flashDevice": "0483:df11",
+		"dfuBootImage": "pinout.jpg",
+		"instructions": [
+			"Make sure the USB/CAN selection jumper is set to USB.",
+			"Connect the board via USB to the Raspberry Pi",
+			"Make sure the board is powered using the 24V power line",
+			"Press and hold the BOOT button on the board.",
+			"Press and release the RST button on the board.",
+			"Release the BOOT button.",
+			"After flashing, set the VFAN0 and VFAN1 fan voltage jumpers to match your part cooling and hotend fans."
+		],
+		"hasBoot0Jumper": false
+	},
+	"LIS2DW": {
+		"cs_pin": "PB1",
+		"software": {
+			"sclk": "PB10",
+			"mosi": "PB11",
+			"miso": "PB2"
+		}
+	}
+}

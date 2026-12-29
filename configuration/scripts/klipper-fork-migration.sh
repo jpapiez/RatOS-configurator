@@ -253,7 +253,7 @@ extract_target_commit_from_moonraker()
     fi
 
     # Validate commit hash format (40-character hexadecimal string)
-    if ! echo "$extracted_commit" | grep -qE '^[a-fA-F0-9]{40}$'; then
+    if ! grep -qE '^[a-fA-F0-9]{40}$' <<< "$extracted_commit"; then
         log_error "Invalid commit hash format: $extracted_commit" "extract_commit" "INVALID_COMMIT_HASH_FORMAT" 1>&2
         log_error "Expected 40-character hexadecimal string" "extract_commit" "INVALID_COMMIT_HASH_FORMAT" 1>&2
         return 3
