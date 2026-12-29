@@ -347,8 +347,76 @@ export const Steppers = z.array(Stepper).parse([
 		maxPeakCurrent: 1.0,
 	},
 	{
+		id: 'LDO-G2Z-9T',
+		title: 'LDO Galileo 2 Z Drive (G2Z)',
+		maxPeakCurrent: 1.0,
+		presets: [
+			{
+				voltage: 24,
+				driver: 'TMC2209',
+				sense_resistor: 0.11,
+				run_current: 0.8,
+				driver_TBL: 0,
+				driver_HEND: 6,
+				driver_HSTRT: 7,
+				driver_TOFF: 4,
+			},
+		],
+	},
+	{
 		id: 'LDO-35STH48-1684AH',
 		title: 'LDO-35STH48-1684AH',
 		maxPeakCurrent: 1.68,
+	},
+	{
+		id: 'LDO-35STH52-2004AH',
+		title: 'LDO-35STH52-2004AH',
+		maxPeakCurrent: 2.0,
+	},
+	{
+		id: 'LDO-42STH40-1684CL350ET',
+		title: 'LDO-42STH40-1684CL350ET',
+		maxPeakCurrent: 1.68,
+		presets: [
+			{
+				voltage: 24,
+				driver: 'TMC2209',
+				sense_resistor: 0.11,
+				run_current: 0.6,
+				driver_TBL: 0,
+				driver_HEND: 6,
+				driver_HSTRT: 7,
+				driver_TOFF: 4,
+			},
+			{
+				voltage: 24,
+				driver: 'TMC2209',
+				sense_resistor: 0.11,
+				run_current: 1.3,
+				driver_TBL: 0,
+				driver_HEND: 6,
+				driver_HSTRT: 7,
+				driver_TOFF: 4,
+			},
+		],
+	},
+	{
+		id: 'LDO-42STH40-1684CL300ET',
+		title: 'LDO-42STH40-1684CL300ET',
+		maxPeakCurrent: 1.68,
+		presets: [
+			{
+				voltage: 24,
+				driver: 'TMC2209',
+				sense_resistor: 0.11,
+				run_current: 0.6,
+			},
+			{
+				voltage: 24,
+				driver: 'TMC2209',
+				sense_resistor: 0.11,
+				run_current: 1.3,
+			},
+		],
 	},
 ] satisfies z.input<typeof Stepper>[]);
