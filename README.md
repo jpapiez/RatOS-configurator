@@ -18,7 +18,13 @@ and one fix of ratos-klipper-update's, built from its `klipper/patches`
 (see its `klipper/PROVENANCE.md`). `configuration/moonraker.conf` pins it
 and `configuration/scripts/klipper-fork-migration.sh` moves a Klipper
 checkout over to it. Checkouts set up from `Obramko/klipper` are moved
-to `jpapiez/klipper` on the next RatOS update. The configurator alone
+to `jpapiez/klipper` on the next RatOS update. The migrated checkout keeps
+`origin` on Klipper3d and tracks `ratos-fork/ratos-mainline/v2.1.x`.
+Moonraker v0.11 still treats it as valid and updates it from that
+branch, but has no `primary_branch` option to make that branch official.
+A Moonraker recovery of Klipper therefore lands on Klipper3d's `master`;
+run the RatOS update afterwards and the migration puts it back on the
+fork at the pinned commit. The configurator alone
 does not make a printer run mainline Klipper, and the RatOS modules in
 this branch do not load on RatOS's Klipper v0.12 fork.
 
