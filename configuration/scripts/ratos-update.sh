@@ -277,6 +277,71 @@ fix_klippy_env_ownership()
 	fi
 }
 
+ensure_moonraker_fork_remote()
+{
+	log_info "Ensuring Moonraker tracks the jpapiez/moonraker fork" "ensure_moonraker_fork_remote"
+	report_status "Ensuring Moonraker repository remote"
+
+	local fork_url="https://github.com/jpapiez/moonraker.git"
+	if [ ! -d "${MOONRAKER_DIR}/.git" ]; then
+		log_warn "Moonraker repository not found at ${MOONRAKER_DIR}, skipping remote check" "ensure_moonraker_fork_remote" "MOONRAKER_REPO_MISSING"
+		return 0
+	fi
+
+	local current_url
+	if ! current_url=$(run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" remote get-url origin 2>&1); then
+		log_error "Cannot read Moonraker origin URL: $current_url" "ensure_moonraker_fork_remote" "GIT_REMOTE_URL_FAILED"
+		return 1
+	fi
+
+	# GitHub owner names are case-insensitive; clones use both "Arksine" and "arksine".
+	case "${current_url,,}" in
+		"$fork_url")
+			log_info "Moonraker origin already points to $fork_url" "ensure_moonraker_fork_remote"
+			return 0
+			;;
+		https://github.com/arksine/moonraker|https://github.com/arksine/moonraker.git|git@github.com:arksine/moonraker.git|ssh://git@github.com/arksine/moonraker.git)
+			;;
+		*)
+			# Leave custom remotes alone; the user chose them deliberately.
+			log_warn "Moonraker origin is $current_url, not the official repository; leaving it unchanged" "ensure_moonraker_fork_remote" "MOONRAKER_CUSTOM_REMOTE"
+			return 0
+			;;
+	esac
+
+	# Moonraker updates and recovery clones follow origin's master, so only switch when
+	# the fork answers and its master contains the Moonraker commit moonraker.conf pins.
+	local pinned_commit
+	pinned_commit=$(awk '
+		/^\[/ { in_section = ($0 ~ /^\[update_manager moonraker\][[:space:]]*$/) }
+		in_section && /^pinned_commit:/ { sub(/^pinned_commit:[[:space:]]*/, ""); sub(/[[:space:]].*$/, ""); print; exit }
+	' "$SCRIPT_DIR/../moonraker.conf" 2>/dev/null)
+	if [[ ! "$pinned_commit" =~ ^[0-9a-f]{40}$ ]]; then
+		log_warn "Cannot read the Moonraker pinned_commit from moonraker.conf; leaving Moonraker origin at $current_url" "ensure_moonraker_fork_remote" "MOONRAKER_PIN_UNREADABLE"
+		return 0
+	fi
+	# A private ref, so a concurrent Moonraker refresh cannot change what is checked.
+	local check_ref="refs/ratos/moonraker-fork-check"
+	if ! run_as_user "${RATOS_USERNAME}" timeout 120 env GIT_TERMINAL_PROMPT=0 git -C "${MOONRAKER_DIR}" fetch --quiet --no-tags "$fork_url" "+refs/heads/master:$check_ref" >/dev/null 2>&1; then
+		run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" update-ref -d "$check_ref" >/dev/null 2>&1
+		log_warn "Cannot fetch master from $fork_url; leaving Moonraker origin at $current_url" "ensure_moonraker_fork_remote" "MOONRAKER_FORK_UNREACHABLE"
+		return 0
+	fi
+	local pin_in_fork=true
+	run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" merge-base --is-ancestor "$pinned_commit" "$check_ref" >/dev/null 2>&1 || pin_in_fork=false
+	run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" update-ref -d "$check_ref" >/dev/null 2>&1
+	if [ "$pin_in_fork" != true ]; then
+		log_warn "$fork_url master does not contain pinned commit $pinned_commit; leaving Moonraker origin at $current_url" "ensure_moonraker_fork_remote" "MOONRAKER_FORK_MISSING_PIN"
+		return 0
+	fi
+
+	if ! execute_with_logging "ensure_moonraker_fork_remote" "GIT_REMOTE_UPDATE_FAILED" run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" remote set-url origin "$fork_url"; then
+		log_error "Failed to point Moonraker origin at $fork_url" "ensure_moonraker_fork_remote" "GIT_REMOTE_UPDATE_FAILED"
+		return 1
+	fi
+	log_info "Moonraker origin changed from $current_url to $fork_url" "ensure_moonraker_fork_remote"
+}
+
 ensure_raspi_config_cpu_governor_default()
 {
 	log_info "Ensuring raspi-config CPU governor default configuration" "ensure_raspi_config_cpu_governor_default"
@@ -565,6 +630,7 @@ main() {
 	set +e
 
 	ensure_klipper_fork_migration || exit_code=1
+	ensure_moonraker_fork_remote || exit_code=1
 	ensure_system_packages || exit_code=1
 	update_symlinks || exit_code=1
 	ensure_sudo_command_whitelisting || exit_code=1

@@ -10,20 +10,70 @@ configurator patches from
 (Obramko's port of RatOS to Klipper v0.14.0) applied as individual
 commits, plus this fork's printer and toolboard profiles.
 
-**Klipper it expects:** `Obramko/klipper`, branch `ratos-mainline/v2.1.x`,
+**Klipper it expects:** `jpapiez/klipper` (a fork of `Obramko/klipper`
+with the same branch tip), branch `ratos-mainline/v2.1.x`,
 commit `74a002d5ceceb0c1e813b3d1e648cb29c364d07b`. That is Klipper
 `v0.14.0` (`c9559fa0`) with the six commits RatOS keeps on its own fork
 and one fix of ratos-klipper-update's, built from its `klipper/patches`
 (see its `klipper/PROVENANCE.md`). `configuration/moonraker.conf` pins it
 and `configuration/scripts/klipper-fork-migration.sh` moves a Klipper
-checkout over to it. The configurator alone does not make a printer run
-mainline Klipper, and the RatOS modules in this branch do not load on
-RatOS's Klipper v0.12 fork.
+checkout over to it. Checkouts set up from `Obramko/klipper` are moved
+to `jpapiez/klipper` on the next RatOS update. Migration changes the
+`ratos-fork` remote, not `origin`, and leaves the checkout tracking
+`ratos-fork/ratos-mainline/v2.1.x`. Moonraker v0.11 treats that as valid
+and updates from it, but has no `primary_branch` option to make that
+branch official, so a Moonraker recovery of Klipper follows `origin` and
+the local `master` branch instead. On the usual install, where `origin`
+is Klipper3d, both soft and hard recovery land on Klipper3d's `master`;
+run the RatOS update afterwards and the migration puts it back on the
+fork at the pinned commit. The configurator alone
+does not make a printer run mainline Klipper, and the RatOS modules in
+this branch do not load on RatOS's Klipper v0.12 fork.
 
-**Not published:** Moonraker updates the configurator from this fork's
-`v2.1.x-mainline-deployment` branch, which has not been built. Until it
-exists, a printer cannot install or update this branch through Moonraker.
-No releases or images are made from this branch.
+**Published:** Moonraker updates the configurator from this fork's
+`v2.1.x-mainline-deployment` branch, a built copy of this branch. It has
+not yet been tested on a printer. No releases or images are made from
+this branch.
+
+**Moonraker and Mainsail:** `configuration/moonraker.conf` pins Moonraker
+to v0.11.0 (`985c1d0bbeb90bc057d34a232c9dc3b05e0c6c8d`). The RatOS
+update moves a Moonraker checkout's `origin` from `Arksine/moonraker` to
+`jpapiez/moonraker`, which has the same commits. It only does so if the
+fork's `master` can be fetched and contains the pinned commit; otherwise
+it leaves `origin` alone. A remote set to anything else is also left
+alone. Moonraker updates and recovery clones then come from the fork.
+Running `git -C ~/moonraker remote set-url origin https://github.com/Arksine/moonraker.git`
+goes back to Arksine only until the next RatOS update, which switches to
+the fork again while it passes those checks.
+
+Moonraker v0.11 has no `origin` option for Klipper or itself (it warns
+that the option is unparsed), so it reports the forks as unofficial.
+That is only an anomaly: updates still work. Both sections set
+`report_anomalies: False` to hide it. That also hides the other
+anomalies for those two repos, such as a pinned commit that does not
+exist or a diverged checkout; they are still written to `moonraker.log`.
+Until Moonraker itself is updated, the older Moonraker (v0.9.3) does not
+know `report_anomalies` and warns that it is an unparsed option; the
+warning is harmless and goes away with v0.11.
+
+The pin only moves Moonraker forward: a checkout that is already newer
+is not downgraded by an update. The new pin is read after the RatOS
+update and a Moonraker restart, so update RatOS first, then Moonraker.
+Before updating Moonraker, note its current commit with
+`git -C ~/moonraker rev-parse HEAD`. If Moonraker v0.11 does not start,
+roll back over SSH with `git -C ~/moonraker reset --keep <that commit>`
+and `sudo systemctl restart moonraker`. `reset --keep` stays on the
+`master` branch, so Moonraker can still update, and it refuses rather
+than discard local changes. Do not update Moonraker again until the
+cause is fixed; the next update moves it forward to the pin again.
+Moonraker v0.11 declares Python 3.10 or newer for its package build, but
+it started and passed its update checks from source on Python 3.9 (the
+Python of older RatOS images) in a desktop test. It has not been run on
+a printer yet.
+
+Mainsail stays on `mainsail-crew/mainsail` (currently v2.20.0): Moonraker
+updates web clients from release zips, and the zip's own metadata names
+`mainsail-crew` as the owner, so pointing it at a fork has no effect.
 
 Patches from ratos-klipper-update that are left out: the web-branches
 (`feat/cli-fluidd-versions` with `feat/moonraker-login` and

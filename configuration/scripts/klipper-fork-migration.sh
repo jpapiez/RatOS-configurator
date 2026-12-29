@@ -163,10 +163,11 @@ run_git() {
 
 # Migration constants (readonly to prevent accidental modification)
 readonly OFFICIAL_KLIPPER_URL="https://github.com/Klipper3d/klipper.git"
-readonly RATOS_FORK_URL="https://github.com/Obramko/klipper.git"
+readonly RATOS_FORK_URL="https://github.com/jpapiez/klipper.git"
 readonly DEPRECATED_FORK_URLS=(
 	"https://github.com/Rat-OS/klipper.git" # stock RatOS fork, based on Klipper v0.12
 	"https://github.com/tg73/klipper.git" # tg73 fork sometimes used during development
+	"https://github.com/Obramko/klipper.git" # previous mainline fork, replaced by jpapiez/klipper
 )
 readonly RATOS_FORK_REMOTE="ratos-fork"
 readonly TARGET_BRANCH="ratos-mainline/v2.1.x"

@@ -30,7 +30,8 @@ run_as_user() {
 
 # System package requirements for RatOS (read by Moonraker and scripts)
 # shellcheck disable=SC2034
-PKGLIST="python3-numpy python3-matplotlib curl git libopenblas-base"
+# libopenblas0 exists on Bullseye and Bookworm; libopenblas-base is Bullseye-only.
+PKGLIST="python3-numpy python3-matplotlib curl git libopenblas0"
 
 report_status()
 {

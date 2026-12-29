@@ -13,6 +13,14 @@ import {
 } from '@/server/routers/update-logs';
 
 // Test environment setup - relies on test-setup.ts and .env.test.local
+// The real logger opens a pino file transport on LOG_FILE in a worker thread. These tests
+// point LOG_FILE into TEST_LOG_DIR and delete that directory after each test, so a late open
+// in the worker surfaces as an uncaught ENOENT that fails the run.
+vi.mock('@/server/helpers/logger', () => {
+	const logger = { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), trace: vi.fn(), fatal: vi.fn() };
+	return { getLogger: () => logger };
+});
+
 const TEST_LOG_DIR = path.join(tmpdir(), 'ratos-test-logs');
 const TEST_LOG_FILE = path.join(TEST_LOG_DIR, 'ratos-update.log');
 
