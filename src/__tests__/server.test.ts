@@ -1037,15 +1037,12 @@ describe('server', async () => {
 						'action_emergency_stop',
 					);
 					expect(sections.get('gcode_macro _AWD_DIRECTIONS_VERIFIED')?.get('variable_wiring')).toEqual('""');
-					// Homing stays locked (HOME_X/HOME_Y stop on an unknown method) until the guard unlocks it.
+					// Every G28 runs the interlock before moving until the guard unlocks it; printer.cfg keeps it on.
 					for (const s of [ratosSections, sections]) {
-						expect(s.get('gcode_macro RatOS')?.get('variable_homing_x')).toEqual(
-							'"awd-locked-see-printer-cfg-commissioning"',
-						);
-						expect(s.get('gcode_macro RatOS')?.get('variable_homing_y')).toEqual(
-							'"awd-locked-see-printer-cfg-commissioning"',
-						);
+						expect(s.get('ratos_homing')?.get('interlock')).toEqual('_AWD_HOMING_INTERLOCK');
+						expect(s.get('gcode_macro _AWD_LOCK')?.get('variable_unlocked')).toEqual('False');
 					}
+					expect(ratosSections.get('gcode_macro _AWD_HOMING_INTERLOCK')?.get('gcode')).toContain('action_raise_error');
 				},
 			);
 			describe('AWD refuses configurations it cannot run safely', () => {

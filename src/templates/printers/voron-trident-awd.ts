@@ -59,10 +59,13 @@ export const awdWiring = (config: PrinterConfiguration, helper: KlipperConfigHel
 		),
 	].join(' ');
 
+export const awdCommissioningUrl =
+	'https://github.com/jpapiez/RatOS-configurator/blob/v2.1.x-mainline/README.md#commissioning-the-ldo-cnc-awd-kit';
+
 /**
  * Checked by Klipper at startup, after printer.cfg overrides are applied, which the wizard cannot see. Homing starts
- * locked: RatOS's HOME_X and HOME_Y emergency stop before moving on any homing method other than endstop/sensorless.
- * Only a passing guard unlocks it, so a guard that has not run yet, was never recorded or failed leaves homing locked.
+ * locked: ratos_homing runs the interlock before any move of a G28, its Z hop included. Only a passing guard unlocks
+ * it, so a guard that has not run yet, was never recorded or failed leaves homing locked.
  */
 const startupGuard = (config: PrinterConfiguration, helper: KlipperConfigHelper) => `
 #############################################################################################################
@@ -80,10 +83,20 @@ variable_wiring: ""
 gcode:
 	# Only holds the variable above.
 
-# Homing stays locked until the startup guard below passes. HOME_X and HOME_Y stop the printer on this value.
-[gcode_macro RatOS]
-variable_homing_x: "awd-locked-see-printer-cfg-commissioning"
-variable_homing_y: "awd-locked-see-printer-cfg-commissioning"
+# Homing stays locked until the startup guard below passes: every G28 runs the interlock before it moves.
+[ratos_homing]
+interlock: _AWD_HOMING_INTERLOCK
+
+[gcode_macro _AWD_LOCK]
+variable_unlocked: False
+gcode:
+	# Only holds the variable above. Set by the startup guard; do not set it yourself.
+
+[gcode_macro _AWD_HOMING_INTERLOCK]
+gcode:
+	{% if not printer["gcode_macro _AWD_LOCK"].unlocked %}
+		{action_raise_error("RatOS AWD: homing is locked until the front motor directions are commissioned and recorded, and the startup guard has passed. Steps: ${awdCommissioningUrl}")}
+	{% endif %}
 
 # Runs as early as possible on purpose and needs nothing from RATOS_INIT, so it does not wait for it.
 [delayed_gcode _AWD_STARTUP_GUARD]
@@ -101,15 +114,14 @@ gcode:
 	{% set expected = printer["gcode_macro _AWD_WIRING"].expected %}
 	{% set verified = printer["gcode_macro _AWD_DIRECTIONS_VERIFIED"].wiring %}
 	{% if verified != "" and verified != expected %}
-		{% set _ = problems.append("The front motor directions were verified for '%s', but the motors are now on '%s'. In printer.cfg set variable_wiring to an empty string in [gcode_macro _AWD_DIRECTIONS_VERIFIED] and redo the commissioning steps." % (verified, expected)) %}
+		{% set _ = problems.append("The front motor directions were verified for '%s', but the motors are now on '%s'. In printer.cfg set variable_wiring to an empty string in [gcode_macro _AWD_DIRECTIONS_VERIFIED] and redo the commissioning steps: ${awdCommissioningUrl}" % (verified, expected)) %}
 	{% endif %}
 	{% if problems|length > 0 %}
 		{action_emergency_stop("RatOS AWD: " ~ problems|join(" "))}
 	{% elif verified == "" %}
-		{action_respond_info("RatOS AWD: commissioning is not finished, so homing is locked. Follow the steps in printer.cfg.")}
+		{action_respond_info("RatOS AWD: commissioning is not finished, so homing is locked. Steps: ${awdCommissioningUrl}")}
 	{% else %}
-		SET_GCODE_VARIABLE MACRO=RatOS VARIABLE=homing_x VALUE='"endstop"'
-		SET_GCODE_VARIABLE MACRO=RatOS VARIABLE=homing_y VALUE='"endstop"'
+		SET_GCODE_VARIABLE MACRO=_AWD_LOCK VARIABLE=unlocked VALUE=True
 	{% endif %}
 `;
 
@@ -160,13 +172,13 @@ const commissioning = (config: PrinterConfiguration, helper: KlipperConfigHelper
 ###      ${awdWiring(config, helper)}
 ###    (the same value as variable_expected in [gcode_macro _AWD_WIRING] in RatOS.cfg). The startup guard unlocks
 ###    homing only while this matches the generated pins.
-### 8) Homing path. The X and Y endstops are at the maximum (right and rear). G28 homes X to the right, moves X
-###    back to the middle, homes Y to the rear along that line and moves Y back to the middle, then homes Z in
-###    the middle. With the motors off (M84), put the toolhead in the middle and move it by hand the same way:
-###    right to the X endstop, back to the middle, rear to the Y endstop, back to the middle. Stop at the first
-###    thing it touches and fix it. Press each X and Y endstop by hand and check QUERY_ENDSTOPS reports it
-###    triggered. Then, with the toolhead in the middle and a hand on the power switch, run G28 X, then G28 Y,
-###    then a full G28.
+### 8) Homing path. The X and Y endstops are at the maximum (right and rear), and this printer homes Y first.
+###    G28 homes Y to the rear and moves Y back to the middle, then homes X to the right along that line and moves
+###    X back to the middle, then homes Z in the middle. With the motors off (M84), put the toolhead in the middle
+###    and move it by hand the same way: rear to the Y endstop, back to the middle, right to the X endstop, back
+###    to the middle. Stop at the first thing it touches and fix it. Press each X and Y endstop by hand and check
+###    QUERY_ENDSTOPS reports it triggered. Then, with a hand on the power switch and the toolhead pushed back to
+###    the middle (M84) before each line: G28 Y, then G28 X, then a full G28.
 #############################################################################################################
 [gcode_macro _AWD_DIRECTIONS_VERIFIED]
 variable_wiring: ""
