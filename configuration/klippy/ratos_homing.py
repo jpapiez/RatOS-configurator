@@ -4,6 +4,9 @@
 # Does not support set_position_* variables
 # instead supports z_hop and z_hop_speed
 #
+# Optional "interlock": a G-code command run before any move of a top level
+# G28, including the z_hop. If it raises an error, the G28 is refused.
+#
 # Copyright (C) 2018  Kevin O'Connor <kevin@koconnor.net>
 # Modified by Mikkel Schmidt <mikkel.schmidt@gmail.com>
 #
@@ -15,6 +18,7 @@ class RatOSHoming:
         self.z_hop = config.getfloat("z_hop", default=0.0)
         self.z_hop_speed = config.getfloat('z_hop_speed', 15., above=0.)
         self.axes = config.get('axes', 'XYZ').upper()
+        self.interlock = config.get('interlock', None)
         gcode_macro = self.printer.load_object(config, 'gcode_macro')
         self.template = gcode_macro.load_template(config, 'gcode')
         self.in_script = False
@@ -27,6 +31,8 @@ class RatOSHoming:
             # Was called recursively - invoke the real G28 command
             self.prev_G28(gcmd)
             return
+        if self.interlock is not None:
+            self.gcode.run_script_from_command(self.interlock)
         try:
             # Perform Z Hop if necessary
             if self.z_hop != 0.0:
