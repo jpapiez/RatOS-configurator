@@ -277,6 +277,45 @@ fix_klippy_env_ownership()
 	fi
 }
 
+ensure_moonraker_fork_remote()
+{
+	log_info "Ensuring Moonraker tracks the jpapiez/moonraker fork" "ensure_moonraker_fork_remote"
+	report_status "Ensuring Moonraker repository remote"
+
+	local fork_url="https://github.com/jpapiez/moonraker.git"
+	if [ ! -d "${MOONRAKER_DIR}/.git" ]; then
+		log_warn "Moonraker repository not found at ${MOONRAKER_DIR}, skipping remote check" "ensure_moonraker_fork_remote" "MOONRAKER_REPO_MISSING"
+		return 0
+	fi
+
+	local current_url
+	if ! current_url=$(run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" remote get-url origin 2>&1); then
+		log_error "Cannot read Moonraker origin URL: $current_url" "ensure_moonraker_fork_remote" "GIT_REMOTE_URL_FAILED"
+		return 1
+	fi
+
+	# GitHub owner names are case-insensitive; clones use both "Arksine" and "arksine".
+	case "${current_url,,}" in
+		"$fork_url")
+			log_info "Moonraker origin already points to $fork_url" "ensure_moonraker_fork_remote"
+			return 0
+			;;
+		https://github.com/arksine/moonraker|https://github.com/arksine/moonraker.git|git@github.com:arksine/moonraker.git|ssh://git@github.com/arksine/moonraker.git)
+			;;
+		*)
+			# Leave custom remotes alone; the user chose them deliberately.
+			log_warn "Moonraker origin is $current_url, not the official repository; leaving it unchanged" "ensure_moonraker_fork_remote" "MOONRAKER_CUSTOM_REMOTE"
+			return 0
+			;;
+	esac
+
+	if ! execute_with_logging "ensure_moonraker_fork_remote" "GIT_REMOTE_UPDATE_FAILED" run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" remote set-url origin "$fork_url"; then
+		log_error "Failed to point Moonraker origin at $fork_url" "ensure_moonraker_fork_remote" "GIT_REMOTE_UPDATE_FAILED"
+		return 1
+	fi
+	log_info "Moonraker origin changed from $current_url to $fork_url" "ensure_moonraker_fork_remote"
+}
+
 ensure_raspi_config_cpu_governor_default()
 {
 	log_info "Ensuring raspi-config CPU governor default configuration" "ensure_raspi_config_cpu_governor_default"
@@ -565,6 +604,7 @@ main() {
 	set +e
 
 	ensure_klipper_fork_migration || exit_code=1
+	ensure_moonraker_fork_remote || exit_code=1
 	ensure_system_packages || exit_code=1
 	update_symlinks || exit_code=1
 	ensure_sudo_command_whitelisting || exit_code=1
