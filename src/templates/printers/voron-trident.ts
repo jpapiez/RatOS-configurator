@@ -128,7 +128,7 @@ variable_pause_print_park_in: "back"
 
 ${helper.renderUserStepperSections({
 	x: {
-		directionInverted: false,
+		directionInverted: true,
 		rotationComment: '40 for 20 tooth 2GT pulleys, 32 for 16 tooth 2GT pulleys',
 		limits: (margin) => ({
 			min: 0 - margin.min,
@@ -137,7 +137,7 @@ ${helper.renderUserStepperSections({
 		}),
 	},
 	y: {
-		directionInverted: false,
+		directionInverted: true,
 		rotationComment: '40 for 20 tooth 2GT pulleys, 32 for 16 tooth 2GT pulleys',
 		limits: (margin) => ({
 			min: 0 - margin.min,
@@ -146,7 +146,7 @@ ${helper.renderUserStepperSections({
 		}),
 	},
 	z: {
-		directionInverted: true,
+		directionInverted: false,
 		rotationComment: '4 for TR8*4 lead screws',
 		limits: {
 			min: 0,
@@ -154,11 +154,11 @@ ${helper.renderUserStepperSections({
 		},
 	},
 	z1: {
-		directionInverted: true,
+		directionInverted: false,
 		rotationComment: '4 for TR8*4 lead screws',
 	},
 	z2: {
-		directionInverted: true,
+		directionInverted: false,
 		rotationComment: '4 for TR8*4 lead screws',
 	},
 	extruder: {
@@ -166,18 +166,18 @@ ${helper.renderUserStepperSections({
 		additionalLines: [
 			'#pressure_advance: 0.05 # Check https://www.klipper3d.org/Pressure_Advance.html for pressure advance tuning.',
 			'control: pid',
-			'pid_kp: 28.413',
-			'pid_ki: 1.334',
-			'pid_kd: 151.300',
+			'pid_kp: 26.213',
+			'pid_ki: 1.304',
+			'pid_kd: 131.721',
 		],
 	},
 })}
 
 [heater_bed]
 control: pid
-pid_Kp: 22.2
-pid_Ki: 1.08
-pid_Kd: 114
+pid_kp: 58.437
+pid_ki: 2.347
+pid_kd: 363.769
 
 ${helper.renderProbePinSection()}
 

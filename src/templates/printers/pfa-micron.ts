@@ -154,18 +154,18 @@ ${helper.renderUserStepperSections({
 		additionalLines: [
 			'#pressure_advance: 0.05 # Check https://www.klipper3d.org/Pressure_Advance.html for pressure advance tuning.',
 			'control: pid',
-			'pid_kp: 21.673',
-			'pid_ki: 1.338',
-			'pid_kd: 87.776',
+			'pid_kp: 21.527',
+			'pid_ki: 1.063',
+			'pid_kd: 108.982',
 		],
 	},
 })}
 
 [heater_bed]
 control: pid
-pid_kp: 68.203
-pid_ki: 2.842
-pid_kd: 409.216
+pid_kp: 58.437
+pid_ki: 2.347
+pid_kd: 363.769
 
 ${helper.renderProbePinSection()}
 

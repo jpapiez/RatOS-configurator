@@ -94,6 +94,27 @@ const expectedDirInverted: Record<string, Record<string, boolean>> = {
 		stepper_z2: true,
 		stepper_z3: false,
 	},
+	// VoronDesign Voron-Trident 7fcb3257, Firmware/Octopus/Trident_Octopus_Config.cfg.
+	'voron-trident': {
+		stepper_x: true,
+		stepper_y: true,
+		stepper_z: false,
+		stepper_z1: false,
+		stepper_z2: false,
+		extruder: false,
+	},
+};
+
+// Heater PIDs from the maker's reference config, same sources as above.
+const expectedPids: Record<string, Record<string, [string, string, string]>> = {
+	'pfa-micron': {
+		extruder: ['21.527', '1.063', '108.982'],
+		heater_bed: ['58.437', '2.347', '363.769'],
+	},
+	'voron-trident': {
+		extruder: ['26.213', '1.304', '131.721'],
+		heater_bed: ['58.437', '2.347', '363.769'],
+	},
 };
 
 const serializedConfigFromDefaults = (printer: PrinterDefinition): SerializedPrinterConfiguration => {
@@ -881,37 +902,59 @@ describe('server', async () => {
 					'voron-trident-350-default',
 				]);
 			});
-			test.each(cases.map((c) => ({ ...c, name: `${c.printer.id} ${c.size} ${c.drive?.id ?? 'default'}` })))(
-				'$name matches the snapshot',
-				async ({ printer, size, drive }) => {
-					const serialized = { ...serializedConfigFromDefaults(printer), size: Number(size) };
-					if (drive) {
-						serialized.rails = serialized.rails.map((rail) =>
-							rail.axis.startsWith('z')
-								? {
-										...rail,
-										stepper: drive.stepper,
-										rotationDistance: drive.rotationDistance,
-										gearRatio: drive.gearRatio,
-										...(drive.microstepping ? { microstepping: drive.microstepping } : {}),
-									}
-								: rail,
-						);
-					}
-					const files = await getFilesToWrite(await deserializePrinterConfiguration(serialized));
-					expect(files.map((file) => file.fileName).sort()).toEqual([
-						'RatOS.cfg',
-						'printer.cfg',
-						'ratos-variables.cfg',
+			const generate = async ({ printer, size, drive }: (typeof cases)[number]) => {
+				const serialized = { ...serializedConfigFromDefaults(printer), size: Number(size) };
+				if (drive) {
+					serialized.rails = serialized.rails.map((rail) =>
+						rail.axis.startsWith('z')
+							? {
+									...rail,
+									stepper: drive.stepper,
+									rotationDistance: drive.rotationDistance,
+									gearRatio: drive.gearRatio,
+									...(drive.microstepping ? { microstepping: drive.microstepping } : {}),
+								}
+							: rail,
+					);
+				}
+				return getFilesToWrite(await deserializePrinterConfiguration(serialized));
+			};
+			const named = cases.map((c) => ({ ...c, name: `${c.printer.id} ${c.size} ${c.drive?.id ?? 'default'}` }));
+			test.each(named)("$name renders the maker's motor directions and heater PIDs", async (c) => {
+				const sections = await resolveKlipperSections(await generate(c), 'printer.cfg');
+				const zSteppers = ['stepper_z', 'stepper_z1', 'stepper_z2', 'stepper_z3'].filter((s) => sections.has(s));
+				const directions = expectedDirInverted[c.printer.id];
+				expect(
+					Object.keys(directions)
+						.filter((s) => s.startsWith('stepper_z'))
+						.sort(),
+				).toEqual(zSteppers.sort());
+				for (const [stepper, inverted] of Object.entries(directions)) {
+					const dirPin = sections.get(stepper)?.get('dir_pin');
+					expect(dirPin, `${stepper} dir_pin`).toBeDefined();
+					expect(dirPin!.startsWith('!'), `${stepper} dir_pin ${dirPin}`).toBe(inverted);
+				}
+				for (const [heater, [kp, ki, kd]] of Object.entries(expectedPids[c.printer.id])) {
+					const section = sections.get(heater);
+					expect(section?.get('control'), `[${heater}] control`).toEqual('pid');
+					expect([section?.get('pid_kp'), section?.get('pid_ki'), section?.get('pid_kd')], `[${heater}] PID`).toEqual([
+						kp,
+						ki,
+						kd,
 					]);
-					for (const file of files) {
-						const content = file.content.replaceAll(process.env.KLIPPER_CONFIG_PATH!, '<KLIPPER_CONFIG_PATH>');
-						await expect(content).toMatchFileSnapshot(
-							`./__snapshots__/generated/${printer.id}-${size}-${drive?.id ?? 'default'}-${file.fileName}`,
-						);
-					}
-				},
-			);
+				}
+			});
+			test.each(named)('$name matches the snapshot', async (c) => {
+				const { printer, size, drive } = c;
+				const files = await generate(c);
+				expect(files.map((file) => file.fileName).sort()).toEqual(['RatOS.cfg', 'printer.cfg', 'ratos-variables.cfg']);
+				for (const file of files) {
+					const content = file.content.replaceAll(process.env.KLIPPER_CONFIG_PATH!, '<KLIPPER_CONFIG_PATH>');
+					await expect(content).toMatchFileSnapshot(
+						`./__snapshots__/generated/${printer.id}-${size}-${drive?.id ?? 'default'}-${file.fileName}`,
+					);
+				}
+			});
 		});
 		describe('z drive options', async () => {
 			test('bed margins are never negative', () => {
@@ -973,14 +1016,6 @@ describe('server', async () => {
 						for (const stepper of ['stepper_x', 'stepper_y', ...zSteppers]) {
 							const expected = stepper.startsWith('stepper_z') ? drive.microstepping ?? 64 : 64;
 							expect(sections.get(stepper)?.get('microsteps'), `${stepper} microsteps`).toEqual(String(expected));
-						}
-					});
-					test.runIf(expectedDirInverted[printer.id] != null)('renders the verified motor directions', async () => {
-						const sections = await resolveKlipperSections(await getFilesToWrite(config), 'printer.cfg');
-						for (const [stepper, inverted] of Object.entries(expectedDirInverted[printer.id])) {
-							const dirPin = sections.get(stepper)?.get('dir_pin');
-							expect(dirPin, `${stepper} dir_pin`).toBeDefined();
-							expect(dirPin!.startsWith('!'), `${stepper} dir_pin ${dirPin}`).toBe(inverted);
 						}
 					});
 					test('keeps every probing and dock move inside travel with the default probe', async () => {
