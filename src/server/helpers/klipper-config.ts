@@ -1292,6 +1292,9 @@ export const constructKlipperConfigHelpers = async (
 		uncommentIf(condition: boolean | undefined | null) {
 			return condition === true ? '' : '#';
 		},
+		getRailPinValue(axis: PrinterAxis, alias: string) {
+			return utils.getRailPinValue(axis, alias);
+		},
 	};
 };
 export type KlipperConfigHelper = Awaited<ReturnType<typeof constructKlipperConfigHelpers>>;

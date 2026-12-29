@@ -1029,6 +1029,14 @@ describe('server', async () => {
 					const ratosSections = await resolveKlipperSections(files, 'RatOS.cfg');
 					expect(ratosSections.get('stepper_x1')?.get('dir_pin')).toEqual('UNVERIFIED_x1_dir_pin');
 					expect(ratosSections.get('stepper_y1')?.get('dir_pin')).toEqual('UNVERIFIED_y1_dir_pin');
+					// Klipper's startup guard compares the pins the directions were verified on with the generated ones.
+					expect(ratosSections.get('gcode_macro _AWD_WIRING')?.get('variable_expected')).toEqual(
+						'"btt-octopus-11 x=PF13/PF12 x1=PF9/PF10 y=PG0/PG1 y1=PG4/PC1"',
+					);
+					expect(ratosSections.get('delayed_gcode _AWD_STARTUP_GUARD')?.get('gcode')).toContain(
+						'action_emergency_stop',
+					);
+					expect(sections.get('gcode_macro _AWD_DIRECTIONS_VERIFIED')?.get('variable_wiring')).toEqual('""');
 				},
 			);
 			describe('AWD refuses configurations it cannot run safely', () => {

@@ -83,14 +83,25 @@ motors' direction depends on the wiring, so it is not guessed: both
 `dir_pin: UNVERIFIED_x1_dir_pin` (and `y1`). Klipper refuses that pin name
 and will not start until you set the direction in `printer.cfg`, even when
 you convert an existing Trident and keep its old `printer.cfg`. Set it again
-after any change to the motor wiring or driver slots.
+after any change to the motor wiring.
+
+`RatOS.cfg` also gets a startup guard that runs in Klipper, after
+`printer.cfg` overrides are applied. It emergency-stops Klipper (motors still
+off) when a front motor's `rotation_distance`, `microsteps`,
+`full_steps_per_rotation` or `gear_ratio` differs from its rear partner's, or
+when the board and step/dir pins recorded in `printer.cfg`
+(`[gcode_macro _AWD_DIRECTIONS_VERIFIED] variable_wiring`, set as the last
+commissioning step) differ from the ones the configurator generated, for
+example after moving a motor to another driver slot. It can't detect a
+rewired cable on the same slot.
 
 The generated `printer.cfg` has the commissioning steps: loosen the front
 pulleys, compare the first `STEPPER_BUZZ` stroke of each front motor with
 its rear partner, couple the pulleys with LDO's belt tensioning steps,
 check the front corners with the motors off, then one short move at a time
-at low current with M112 ready, and check the endstops before the first
-homing.
+at low current with M112 ready (on any fight, power off and restart from
+loosening the pulleys), walk the homing path by hand and check the endstops,
+home X and Y one at a time, and finally record the verified wiring.
 
 The configurator refuses an AWD config with sensorless X or Y homing (not
 verified with two motors per belt) or with front and rear motors on a belt
