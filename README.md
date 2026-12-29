@@ -44,6 +44,9 @@ That is only an anomaly: updates still work. Both sections set
 `report_anomalies: False` to hide it. That also hides the other
 anomalies for those two repos, such as a pinned commit that does not
 exist or a diverged checkout; they are still written to `moonraker.log`.
+Until Moonraker itself is updated, the older Moonraker (v0.9.3) does not
+know `report_anomalies` and warns that it is an unparsed option; the
+warning is harmless and goes away with v0.11.
 
 The pin only moves Moonraker forward: a checkout that is already newer
 is not downgraded by an update. The new pin is read after the RatOS
