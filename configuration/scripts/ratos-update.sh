@@ -320,11 +320,17 @@ ensure_moonraker_fork_remote()
 		log_warn "Cannot read the Moonraker pinned_commit from moonraker.conf; leaving Moonraker origin at $current_url" "ensure_moonraker_fork_remote" "MOONRAKER_PIN_UNREADABLE"
 		return 0
 	fi
-	if ! run_as_user "${RATOS_USERNAME}" timeout 120 env GIT_TERMINAL_PROMPT=0 git -C "${MOONRAKER_DIR}" fetch --quiet --no-tags "$fork_url" master >/dev/null 2>&1; then
+	# A private ref, so a concurrent Moonraker refresh cannot change what is checked.
+	local check_ref="refs/ratos/moonraker-fork-check"
+	if ! run_as_user "${RATOS_USERNAME}" timeout 120 env GIT_TERMINAL_PROMPT=0 git -C "${MOONRAKER_DIR}" fetch --quiet --no-tags "$fork_url" "+refs/heads/master:$check_ref" >/dev/null 2>&1; then
+		run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" update-ref -d "$check_ref" >/dev/null 2>&1
 		log_warn "Cannot fetch master from $fork_url; leaving Moonraker origin at $current_url" "ensure_moonraker_fork_remote" "MOONRAKER_FORK_UNREACHABLE"
 		return 0
 	fi
-	if ! run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" merge-base --is-ancestor "$pinned_commit" FETCH_HEAD >/dev/null 2>&1; then
+	local pin_in_fork=true
+	run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" merge-base --is-ancestor "$pinned_commit" "$check_ref" >/dev/null 2>&1 || pin_in_fork=false
+	run_as_user "${RATOS_USERNAME}" git -C "${MOONRAKER_DIR}" update-ref -d "$check_ref" >/dev/null 2>&1
+	if [ "$pin_in_fork" != true ]; then
 		log_warn "$fork_url master does not contain pinned commit $pinned_commit; leaving Moonraker origin at $current_url" "ensure_moonraker_fork_remote" "MOONRAKER_FORK_MISSING_PIN"
 		return 0
 	fi
