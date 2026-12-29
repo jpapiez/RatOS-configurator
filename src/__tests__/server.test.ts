@@ -1,4 +1,5 @@
 /* eslint-disable no-console */
+import { awdCommissioningUrl } from '@/templates/printers/voron-trident-awd';
 import {
 	deserializePartialPrinterConfiguration,
 	getPrinters,
@@ -35,7 +36,11 @@ const resolveKlipperSections = async (files: { fileName: string; content: string
 		let section: Map<string, string> | null = null;
 		let lastKey: string | null = null;
 		for (const raw of content.split('\n')) {
-			const line = raw.replace(/\s[#;].*$/, '').replace(/^[#;].*$/, '');
+			// Klipper cuts every line at the first '#', even inside a value; ';' only starts a comment after whitespace.
+			const line = raw
+				.replace(/#.*$/, '')
+				.replace(/\s;.*$/, '')
+				.replace(/^;.*$/, '');
 			const include = line.match(/^\[include\s+([^\]]+)\]\s*$/);
 			if (include) {
 				const target = include[1].trim();
@@ -1042,7 +1047,10 @@ describe('server', async () => {
 						expect(s.get('ratos_homing')?.get('interlock')).toEqual('_AWD_HOMING_INTERLOCK');
 						expect(s.get('gcode_macro _AWD_LOCK')?.get('variable_unlocked')).toEqual('False');
 					}
-					expect(ratosSections.get('gcode_macro _AWD_HOMING_INTERLOCK')?.get('gcode')).toContain('action_raise_error');
+					// The messages must survive Klipper's comment stripping intact.
+					for (const macro of ['gcode_macro _AWD_HOMING_INTERLOCK', 'delayed_gcode _AWD_STARTUP_GUARD']) {
+						expect(ratosSections.get(macro)?.get('gcode'), macro).toContain(`Steps: ${awdCommissioningUrl}")}`);
+					}
 				},
 			);
 			describe('AWD refuses configurations it cannot run safely', () => {
