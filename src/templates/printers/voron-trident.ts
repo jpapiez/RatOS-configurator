@@ -1,6 +1,7 @@
 import { KlipperConfigHelper } from '@/server/helpers/klipper-config';
 import { PrinterConfiguration } from '@/zods/printer-configuration';
 import { PrinterAxis } from '@/zods/motion';
+import { printerSizeKey } from '@/server/helpers/printer-size';
 
 export interface TridentTemplateOptions {
 	/** Rails whose dir_pin RatOS.cfg leaves as a placeholder that Klipper rejects. */
@@ -26,7 +27,7 @@ ${helper.renderBoards()}
 ${helper.renderBase()}
 [include RatOS/printers/voron-trident/voron-trident.cfg]
 [include RatOS/printers/voron-trident/macros.cfg]
-[include RatOS/printers/${config.printer.id}/${config.size.x}.cfg]
+[include RatOS/printers/${config.printer.id}/${printerSizeKey(config)}.cfg]
 
 # Extruder
 ${helper.renderExtruder()}

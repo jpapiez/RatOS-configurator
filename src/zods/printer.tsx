@@ -31,6 +31,7 @@ const SpeedLimits = z
 
 export const PrinterSizeDefinition = z
 	.object({
+		title: z.string().optional().describe('Shown instead of the size key'),
 		x: z.number().min(0).describe('The print volume in X'),
 		y: z.number().min(0).describe('The print volume in Y'),
 		z: z.number().min(0).describe('The print volume in Z'),
