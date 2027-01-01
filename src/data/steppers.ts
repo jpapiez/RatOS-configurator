@@ -374,6 +374,11 @@ export const Steppers = z.array(Stepper).parse([
 		maxPeakCurrent: 2.0,
 	},
 	{
+		id: 'LDO-35STH52-1504AH',
+		title: 'LDO-35STH52-1504AH',
+		maxPeakCurrent: 1.5,
+	},
+	{
 		id: 'LDO-42STH40-1684CL350ET',
 		title: 'LDO-42STH40-1684CL350ET',
 		maxPeakCurrent: 1.68,
