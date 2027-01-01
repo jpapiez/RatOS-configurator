@@ -1013,8 +1013,8 @@ describe('server', async () => {
 					'[include RatOS/printers/voron-trident/300-cube.cfg]',
 				);
 				const partial = await deserializePartialPrinterConfiguration({ ...saved, size: undefined });
-				expect(partial.printer?.id).toEqual('voron-trident');
-				expect(partial.size).toMatchObject({ x: 300, y: 300, z: 280 });
+				expect(partial?.printer?.id).toEqual('voron-trident');
+				expect(partial?.size).toMatchObject({ x: 300, y: 300, z: 280 });
 			});
 			test.each(named.filter((c) => c.printer.id === 'pfa-micron'))(
 				"$name uses Printers for Ants' travel for its size, and the 120 moves the Klicky dock",
