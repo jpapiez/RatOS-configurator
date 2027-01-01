@@ -84,6 +84,7 @@ import { getDefaultNozzle } from '@/data/nozzles';
 import { extractLinesFromFile, getScriptRoot, searchFileByLine } from '@/server/helpers/file-operations';
 import { runSudoScript } from '@/server/helpers/run-script';
 import { UnconnectedHardwareInstance } from '@/zods/template-api';
+import { currentPrinterId, migrateLegacyPrinter } from '@/server/helpers/printer-size';
 
 function isNodeError(error: any): error is NodeJS.ErrnoException {
 	return error instanceof Error;
@@ -379,8 +380,9 @@ export const deserializePartialToolheadConfiguration = async (
 };
 
 export const deserializePartialPrinterConfiguration = async (
-	config?: SerializedPartialPrinterConfiguration,
+	input?: SerializedPartialPrinterConfiguration,
 ): Promise<PartialPrinterConfiguration> => {
+	const config = migrateLegacyPrinter(input);
 	const boards = await getBoards();
 	const controlboard = boards.find((b) => b.id === config?.controlboard);
 	const toolheads =
@@ -422,8 +424,9 @@ export const deserializePartialPrinterConfiguration = async (
 };
 
 export const deserializePrinterConfiguration = async (
-	config: SerializedPrinterConfiguration,
+	input: SerializedPrinterConfiguration,
 ): Promise<PrinterConfiguration> => {
+	const config = migrateLegacyPrinter(input);
 	const boards = await getBoards();
 	const controlboard = boards.find((b) => b.id === config?.controlboard);
 	const toolheads =
@@ -902,7 +905,7 @@ export const loadSerializedConfig = async (filePath: string) => {
 
 export const readSerializedConfig = async (filePath: string) => {
 	const configJson = await readFile(filePath);
-	const serializedConfig = SerializedPrinterConfiguration.parse(JSON.parse(configJson.toString()));
+	const serializedConfig = SerializedPrinterConfiguration.parse(migrateLegacyPrinter(JSON.parse(configJson.toString())));
 	return serializedConfig;
 };
 
@@ -982,7 +985,9 @@ export const printerRouter = router({
 		.input(z.string())
 		.output(PrinterDefinitionWithResolvedToolheads.nullable())
 		.query(async (ctx) => {
-			const printer = (await getPrinters()).find((p) => p.id === ctx.input);
+			// The wizard's saved printer may be one that was folded into another (ldo-voron-trident).
+			const id = currentPrinterId(ctx.input);
+			const printer = (await getPrinters()).find((p) => p.id === id);
 			if (printer) {
 				(printer as any).defaults.toolheads = await Promise.all(
 					printer.defaults.toolheads.map((th) =>

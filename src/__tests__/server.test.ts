@@ -7,6 +7,7 @@ import {
 	getFilesToWrite,
 	compareSettings,
 	deserializePrinterConfiguration,
+	printerRouter,
 } from '@/server/routers/printer';
 import { describe, expect, test } from 'vitest';
 import { extractToolheadFromPrinterConfiguration, serializePartialToolheadConfiguration } from '@/utils/serialization';
@@ -117,14 +118,6 @@ const expectedDirInverted: Record<string, Record<string, boolean>> = {
 		stepper_z2: false,
 		extruder: false,
 	},
-	// MotorDynamicsLab/LDOVoronTrident 1fcd7492, Firmware/printer-leviathan-rev-d.cfg.
-	'ldo-voron-trident': {
-		stepper_x: true,
-		stepper_y: true,
-		stepper_z: false,
-		stepper_z1: false,
-		stepper_z2: false,
-	},
 };
 
 // Heater PIDs from the maker's reference config, same sources as above.
@@ -138,10 +131,6 @@ const expectedPids: Record<string, [section: string, pid: [string, string, strin
 		['heater_bed', ['58.437', '2.347', '363.769']],
 	],
 	'voron-trident-awd': [
-		['extruder', ['26.213', '1.304', '131.721']],
-		['heater_bed', ['58.437', '2.347', '363.769']],
-	],
-	'ldo-voron-trident': [
 		['extruder', ['26.213', '1.304', '131.721']],
 		['heater_bed', ['58.437', '2.347', '363.769']],
 	],
@@ -916,7 +905,7 @@ describe('server', async () => {
 			// Only KLIPPER_CONFIG_PATH (embedded in [save_variables]) depends on the machine.
 			const cases = parsedPrinters
 				.filter((printer) =>
-					['pfa-micron', 'voron-trident', 'voron-trident-awd', 'ldo-voron-trident'].includes(printer.id),
+					['pfa-micron', 'voron-trident', 'voron-trident-awd'].includes(printer.id),
 				)
 				.flatMap((printer) =>
 					Object.keys(printer.sizes).flatMap((size) =>
@@ -927,19 +916,23 @@ describe('server', async () => {
 				expect(
 					cases.map(({ printer, size, drive }) => `${printer.id}-${size}-${drive?.id ?? 'default'}`).sort(),
 				).toEqual([
-					'ldo-voron-trident-300-default',
+					'pfa-micron-120-g2z',
+					'pfa-micron-120-nema-17',
 					'pfa-micron-180-g2z',
 					'pfa-micron-180-nema-17',
 					'voron-trident-250-default',
+					'voron-trident-300-cube-default',
 					'voron-trident-300-default',
 					'voron-trident-350-default',
 					'voron-trident-awd-250-default',
+					'voron-trident-awd-300-cube-default',
 					'voron-trident-awd-300-default',
 					'voron-trident-awd-350-default',
 				]);
 			});
 			const generate = async ({ printer, size, drive }: (typeof cases)[number]) => {
-				const serialized = { ...serializedConfigFromDefaults(printer), size: Number(size) };
+				// By key, as the configurator's printer selection saves it ("300-cube" isn't a number).
+				const serialized = { ...serializedConfigFromDefaults(printer), size };
 				if (drive) {
 					serialized.rails = serialized.rails.map((rail) =>
 						rail.axis.startsWith('z')
@@ -980,24 +973,74 @@ describe('server', async () => {
 					]);
 				}
 			});
-			test("the LDO Trident kit uses LDO's Z travel, Z tilt positions and thermistors", async () => {
-				const ldo = named.find((c) => c.printer.id === 'ldo-voron-trident');
-				expect(ldo).toBeDefined();
-				const sections = await resolveKlipperSections(await generate(ldo!), 'printer.cfg');
-				expect(sections.get('stepper_z')?.get('position_max')).toEqual('280');
-				const pairs = (key: string) =>
-					sections
-						.get('z_tilt')
-						?.get(key)
-						?.split('\n')
-						.map((l) => l.trim())
-						.filter(Boolean);
-				expect(pairs('z_positions')).toEqual(['-50, 18', '150, 348', '350, 18']);
-				expect(pairs('points')).toEqual(['30, 5', '150, 245', '270, 5']);
-				expect(sections.get('heater_bed')?.get('sensor_type')).toEqual('ATC Semitec 104NT-4-R025H42G');
-				expect(sections.get('heater_bed')?.get('max_power')).toEqual('0.6');
-				expect(sections.get('extruder')?.get('sensor_type')).toEqual('ATC Semitec 104NT-4-R025H42G');
+			test.each(named.filter((c) => c.size === '300-cube'))(
+				"$name (the LDO kit's 300 Cube) uses LDO's Z travel, Z tilt positions and bed thermistor",
+				async (c) => {
+					const files = await generate(c);
+					expect(files.find((f) => f.fileName === 'RatOS.cfg')?.content).toContain(
+						`[include RatOS/printers/${c.printer.id}/300-cube.cfg]`,
+					);
+					const sections = await resolveKlipperSections(files, 'printer.cfg');
+					expect(sections.get('stepper_x')?.get('position_max')).toEqual('300');
+					expect(sections.get('stepper_z')?.get('position_max')).toEqual('280');
+					const pairs = (key: string) =>
+						sections
+							.get('z_tilt')
+							?.get(key)
+							?.split('\n')
+							.map((l) => l.trim())
+							.filter(Boolean);
+					expect(pairs('z_positions')).toEqual(['-50, 18', '150, 348', '350, 18']);
+					expect(pairs('points')).toEqual(['30, 5', '150, 245', '270, 5']);
+					expect(sections.get('heater_bed')?.get('sensor_type')).toEqual('ATC Semitec 104NT-4-R025H42G');
+					expect(sections.get('heater_bed')?.get('max_power')).toEqual('0.6');
+				},
+			);
+			test('the plain 300 keeps its own size file, 250 mm of Z', async () => {
+				const sections = await resolveKlipperSections(
+					await generate(named.find((c) => c.printer.id === 'voron-trident' && c.size === '300')!),
+					'printer.cfg',
+				);
+				expect(sections.get('stepper_z')?.get('position_max')).toEqual('250');
 			});
+			test('settings saved for the removed LDO Trident printer load as the Trident 300 Cube', async () => {
+				const trident = parsedPrinters.find((p) => p.id === 'voron-trident')!;
+				const saved = { ...serializedConfigFromDefaults(trident), printer: 'ldo-voron-trident', size: { x: 300, y: 300, z: 280 } };
+				const config = await deserializePrinterConfiguration(saved);
+				expect(config.printer.id).toEqual('voron-trident');
+				expect(config.size).toMatchObject({ x: 300, y: 300, z: 280 });
+				const files = await getFilesToWrite(config);
+				expect(files.find((f) => f.fileName === 'RatOS.cfg')?.content).toContain(
+					'[include RatOS/printers/voron-trident/300-cube.cfg]',
+				);
+				const partial = await deserializePartialPrinterConfiguration(saved);
+				expect(partial?.printer?.id).toEqual('voron-trident');
+				expect(partial?.size).toMatchObject({ x: 300, y: 300, z: 280 });
+				// The old printer's size key ("300") would be the Trident's plain 300 (250 mm Z).
+				for (const size of [300, '300', null]) {
+					const byKey = await deserializePrinterConfiguration({ ...saved, size });
+					expect(byKey.size, `size ${size}`).toMatchObject({ x: 300, y: 300, z: 280 });
+				}
+				// The wizard restores its printer by id.
+				const caller = printerRouter.createCaller({ boards: [] } as any);
+				expect((await caller.printer('ldo-voron-trident'))?.id).toEqual('voron-trident');
+			});
+			test.each(named.filter((c) => c.printer.id === 'pfa-micron'))(
+				"$name uses Printers for Ants' travel for its size, and the 120 moves the Klicky dock",
+				async (c) => {
+					const files = await generate(c);
+					const ratos = files.find((f) => f.fileName === 'RatOS.cfg')!.content;
+					expect(ratos).toContain(`[include RatOS/printers/pfa-micron/${c.size}.cfg]`);
+					const sections = await resolveKlipperSections(files, 'printer.cfg');
+					const [x, y] = c.size === '120' ? ['113', '130'] : ['173', '190'];
+					expect(sections.get('stepper_x')?.get('position_max')).toEqual(x);
+					expect(sections.get('stepper_y')?.get('position_max')).toEqual(y);
+					expect(sections.get('stepper_z')?.get('position_max')).toEqual('165');
+					const dock = sections.get('gcode_macro RatOS')?.get('variable_stowable_probe_position_dock');
+					expect(dock?.replace(/\s/g, '')).toEqual(c.size === '120' ? '[24,130]' : '[24,190]');
+					expect(ratos.includes('120-micron-klicky.cfg')).toBe(c.size === '120');
+				},
+			);
 			test.each(named.filter((c) => c.printer.id === 'voron-trident-awd'))(
 				'$name drives each belt with two motors and makes the front directions a required choice',
 				async (c) => {
@@ -1178,9 +1221,10 @@ describe('server', async () => {
 							// The official profile has no performance mode, so no hidden elevated currents either.
 							expect(printer.speedLimits.performance).toBeUndefined();
 							expect(printer.defaults.rails.filter((rail) => rail.performanceMode != null)).toEqual([]);
-							// Official 180 build travel (PFA printer.cfg), not an individual printer's.
-							expect([num('stepper_x', 'position_max'), num('stepper_x', 'position_endstop')]).toEqual([173, 173]);
-							expect([num('stepper_y', 'position_max'), num('stepper_y', 'position_endstop')]).toEqual([190, 190]);
+							// Official travel for the build size (PFA printer.cfg), not an individual printer's.
+							const [x, y] = config.size.x === 113 ? [113, 130] : [173, 190];
+							expect([num('stepper_x', 'position_max'), num('stepper_x', 'position_endstop')]).toEqual([x, x]);
+							expect([num('stepper_y', 'position_max'), num('stepper_y', 'position_endstop')]).toEqual([y, y]);
 							expect(sections.get('bed_mesh')?.get('probe_count')).toEqual('5,5');
 							// Official probing speeds, not RatOS's macro travel speed.
 							expect(sections.get('bed_mesh')?.get('speed')).toEqual('120');

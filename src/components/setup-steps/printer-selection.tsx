@@ -77,7 +77,7 @@ export const PrinterSelection: React.FC<StepScreenProps> = (props) => {
 						),
 						options:
 							Object.values(p.sizes).length > 1
-								? Object.entries(p.sizes).map(([key, volume]) => ({ id: key, name: key + '', volume }))
+								? Object.entries(p.sizes).map(([key, volume]) => ({ id: key, name: volume.title ?? key + '', volume }))
 								: undefined,
 					};
 				}) satisfies SelectablePrinter[])
@@ -108,7 +108,7 @@ export const PrinterSelection: React.FC<StepScreenProps> = (props) => {
 						),
 						options:
 							Object.values(p.sizes).length > 1
-								? Object.entries(p.sizes).map(([key, volume]) => ({ id: key, name: key + '', volume }))
+								? Object.entries(p.sizes).map(([key, volume]) => ({ id: key, name: volume.title ?? key + '', volume }))
 								: undefined,
 					};
 				}) satisfies SelectablePrinter[])
