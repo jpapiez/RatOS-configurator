@@ -90,6 +90,10 @@
 					"type": "object",
 					"additionalProperties": false,
 					"properties": {
+						"title": {
+							"description": "Shown instead of the size key, e.g. \"300 Cube\" for a 300 x 300 x 280 build",
+							"type": "string"
+						},
 						"x": {
 							"type": "number"
 						},
