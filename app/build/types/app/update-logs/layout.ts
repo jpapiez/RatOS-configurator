@@ -1,4 +1,4 @@
-// File: /tmp/ratos-8392eba4/mldeploy2/src-repo/src/app/update-logs/layout.tsx
+// File: /home/jpapiez/ratos-build/deploy/src/app/update-logs/layout.tsx
 import * as entry from '../../../../app/update-logs/layout.js'
 import type { ResolvingMetadata } from 'next/dist/lib/metadata/types/metadata-interface.js'
 
