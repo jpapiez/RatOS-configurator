@@ -1,4 +1,5 @@
 'use client';
+import { printerSizeName } from '@/server/helpers/printer-size';
 import React, { Fragment, useCallback, useMemo, useState } from 'react';
 import {
 	PrinterConfigurationState,
@@ -429,7 +430,7 @@ export const ConfirmConfig: React.FC<StepScreenProps> = (props) => {
 													<dt className="text-sm font-medium leading-6 text-zinc-900 dark:text-zinc-100">Printer</dt>
 													<dd className="mt-1 text-sm leading-6 text-zinc-600 dark:text-zinc-400 sm:mt-2">
 														{parsedPrinterConfiguration.data.printer != null
-															? `${parsedPrinterConfiguration.data.printer.manufacturer} ${parsedPrinterConfiguration.data.printer.name} ${Object.keys(parsedPrinterConfiguration.data.printer.sizes).length > 1 ? parsedPrinterConfiguration.data.size.x : ''}`
+															? `${parsedPrinterConfiguration.data.printer.manufacturer} ${parsedPrinterConfiguration.data.printer.name} ${Object.keys(parsedPrinterConfiguration.data.printer.sizes).length > 1 ? printerSizeName(parsedPrinterConfiguration.data) : ''}`
 															: 'None selected'}
 													</dd>
 												</div>

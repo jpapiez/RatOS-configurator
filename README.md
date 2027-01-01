@@ -90,10 +90,12 @@ opposite defaults. A `printer.cfg` that already exists is kept, but if you
 let the configurator overwrite it, check every motor's direction and the
 endstops before homing.
 
-**LDO Trident kit (`ldo-voron-trident`):** a geometry preset for LDO's
-Rev. D kit in the 300 mm size: LDO's Z travel, Z tilt positions,
-thermistors and motor currents, with the Trident's default electronics.
-LDO's kit uses a Leviathan and a Nitehawk-SB. RatOS has no Nitehawk-SB
+**LDO Trident kit (Trident size "300 Cube"):** LDO's Rev. D kit in the
+300 mm build, with 280 mm of Z travel: choose the Trident (or the AWD
+Trident) and the "300 Cube" size for LDO's Z travel, Z tilt positions and
+bed thermistor, with the Trident's default electronics and motors.
+Settings saved for the former `ldo-voron-trident` printer load as this
+size. LDO's kit uses a Leviathan and a Nitehawk-SB. RatOS has no Nitehawk-SB
 definition, and its Nitehawk-36 has the accelerometer on a different pin.
 If you choose the Leviathan with your hotend thermistor on a toolboard
 (as in LDO's kit) and wired the bed as LDO does, add this to

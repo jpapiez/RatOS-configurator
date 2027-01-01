@@ -7,6 +7,7 @@ import {
 	getFilesToWrite,
 	compareSettings,
 	deserializePrinterConfiguration,
+	printerRouter,
 } from '@/server/routers/printer';
 import { describe, expect, test } from 'vitest';
 import { extractToolheadFromPrinterConfiguration, serializePartialToolheadConfiguration } from '@/utils/serialization';
@@ -1015,6 +1016,14 @@ describe('server', async () => {
 				const partial = await deserializePartialPrinterConfiguration(saved);
 				expect(partial?.printer?.id).toEqual('voron-trident');
 				expect(partial?.size).toMatchObject({ x: 300, y: 300, z: 280 });
+				// The old printer's size key ("300") would be the Trident's plain 300 (250 mm Z).
+				for (const size of [300, '300', null]) {
+					const byKey = await deserializePrinterConfiguration({ ...saved, size });
+					expect(byKey.size, `size ${size}`).toMatchObject({ x: 300, y: 300, z: 280 });
+				}
+				// The wizard restores its printer by id.
+				const caller = printerRouter.createCaller({ boards: [] } as any);
+				expect((await caller.printer('ldo-voron-trident'))?.id).toEqual('voron-trident');
 			});
 			test.each(named.filter((c) => c.printer.id === 'pfa-micron'))(
 				"$name uses Printers for Ants' travel for its size, and the 120 moves the Klicky dock",

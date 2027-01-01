@@ -1,4 +1,4 @@
-import { PrinterConfiguration } from '@/zods/printer-configuration';
+import type { PrinterConfiguration } from '@/zods/printer-configuration';
 
 /**
  * The key of the printer's size that matches the configuration's volume, which names its size file
@@ -13,6 +13,15 @@ export const printerSizeKey = (config: PrinterConfiguration, fallback: string = 
 	return match?.[0] ?? fallback;
 };
 
+/** The size's title ("300 Cube"), or its key when it has none. */
+export const printerSizeName = (config: PrinterConfiguration): string => {
+	const key = printerSizeKey(config);
+	return config.printer.sizes[key]?.title ?? key;
+};
+
+/** The printer id to look up for a saved id: a removed printer's replacement, or the id itself. */
+export const currentPrinterId = (id: string): string => LEGACY_PRINTERS[id]?.printer ?? id;
+
 /** Printers folded into another printer's sizes. Saved settings that name them load as that printer and size. */
 export const LEGACY_PRINTERS: Record<string, { printer: string; size: string }> = {
 	// The LDO Trident kit's 300 mm build (280 mm Z) is now the Trident's "300 Cube" size.
@@ -23,8 +32,9 @@ export const migrateLegacyPrinter = <T extends { printer?: string | null; size?:
 	config: T,
 ): T => {
 	const legacy = config?.printer == null ? undefined : LEGACY_PRINTERS[config.printer];
-	// A saved volume (300 x 300 x 280) already selects the size; only settings without one get the size's key.
-	return legacy == null || config == null
-		? config
-		: { ...config, printer: legacy.printer, size: config.size ?? legacy.size };
+	// A saved volume (300 x 300 x 280) still selects the right size. A saved key named the old printer's size ("300"),
+	// which on the new printer is a different one, so it is replaced with the new key.
+	if (legacy == null || config == null) return config;
+	const size = config.size != null && typeof config.size === 'object' ? config.size : legacy.size;
+	return { ...config, printer: legacy.printer, size };
 };
