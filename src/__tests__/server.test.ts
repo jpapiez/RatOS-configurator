@@ -1212,9 +1212,10 @@ describe('server', async () => {
 							// The official profile has no performance mode, so no hidden elevated currents either.
 							expect(printer.speedLimits.performance).toBeUndefined();
 							expect(printer.defaults.rails.filter((rail) => rail.performanceMode != null)).toEqual([]);
-							// Official 180 build travel (PFA printer.cfg), not an individual printer's.
-							expect([num('stepper_x', 'position_max'), num('stepper_x', 'position_endstop')]).toEqual([173, 173]);
-							expect([num('stepper_y', 'position_max'), num('stepper_y', 'position_endstop')]).toEqual([190, 190]);
+							// Official travel for the build size (PFA printer.cfg), not an individual printer's.
+							const [x, y] = config.size.x === 113 ? [113, 130] : [173, 190];
+							expect([num('stepper_x', 'position_max'), num('stepper_x', 'position_endstop')]).toEqual([x, x]);
+							expect([num('stepper_y', 'position_max'), num('stepper_y', 'position_endstop')]).toEqual([y, y]);
 							expect(sections.get('bed_mesh')?.get('probe_count')).toEqual('5,5');
 							// Official probing speeds, not RatOS's macro travel speed.
 							expect(sections.get('bed_mesh')?.get('speed')).toEqual('120');

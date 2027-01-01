@@ -23,5 +23,8 @@ export const migrateLegacyPrinter = <T extends { printer?: string | null; size?:
 	config: T,
 ): T => {
 	const legacy = config?.printer == null ? undefined : LEGACY_PRINTERS[config.printer];
-	return legacy == null || config == null ? config : { ...config, printer: legacy.printer, size: legacy.size };
+	// A saved volume (300 x 300 x 280) already selects the size; only settings without one get the size's key.
+	return legacy == null || config == null
+		? config
+		: { ...config, printer: legacy.printer, size: config.size ?? legacy.size };
 };
