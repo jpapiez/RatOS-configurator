@@ -1012,7 +1012,7 @@ describe('server', async () => {
 				expect(files.find((f) => f.fileName === 'RatOS.cfg')?.content).toContain(
 					'[include RatOS/printers/voron-trident/300-cube.cfg]',
 				);
-				const partial = await deserializePartialPrinterConfiguration({ ...saved, size: undefined });
+				const partial = await deserializePartialPrinterConfiguration(saved);
 				expect(partial?.printer?.id).toEqual('voron-trident');
 				expect(partial?.size).toMatchObject({ x: 300, y: 300, z: 280 });
 			});
